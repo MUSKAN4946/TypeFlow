@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python" };
+const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python", daily: "Daily" };
 let chart = null, data = null;
 
 function el(tag, cls, text) {

@@ -1,0 +1,38 @@
+.center { text-align:center; padding:40px 0; }
+.lb-head { text-align:center; margin:10px 0 22px; }
+.lb-head h1 { font-size:2.6rem; }
+.lb-head p { margin-top:6px; }
+
+.tabs-row { display:flex; flex-wrap:wrap; gap:12px 20px; justify-content:center; align-items:center; padding:12px 16px; margin:0 auto 26px; width:fit-content; max-width:100%; }
+.modes, .opts { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+.mbtn { display:flex; align-items:center; gap:8px; padding:9px 16px; border-radius:10px; color:var(--muted); font-weight:500; font-size:.92rem; border:1px solid transparent; transition:.2s; }
+.mbtn:hover { color:var(--text); }
+.mbtn.active { color:#fff; background:linear-gradient(135deg,var(--a),var(--b)); box-shadow:0 8px 22px rgba(124,92,255,.35); }
+.obtn { padding:7px 15px; border-radius:999px; color:var(--muted); border:1px solid transparent; font-size:.88rem; transition:.2s; }
+.obtn:hover { color:var(--text); }
+.obtn.active { color:var(--text); border-color:var(--a); background:var(--glass); }
+
+.podium { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:16px; }
+.pod { padding:24px 16px; text-align:center; transition:.3s; animation:rise .5s both; }
+.pod:hover { transform:translateY(-6px); }
+.pod i { font-size:1.9rem; margin-bottom:10px; }
+.pod.r1 { border-color:#fbbf24; box-shadow:0 0 40px rgba(251,191,36,.2); }
+.pod.r1 i { color:#fbbf24; } .pod.r2 i { color:#cbd5e1; } .pod.r3 i { color:#d08a4e; }
+.pname { font-weight:600; font-size:1.1rem; margin-bottom:6px; word-break:break-word; }
+.pwpm { display:block; font-family:'JetBrains Mono',monospace; font-size:2.8rem; line-height:1.1; }
+.pod.me, tr.me td { background:color-mix(in srgb, var(--a) 14%, transparent); }
+@keyframes rise { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:none; } }
+
+.table-card { padding:10px 20px; overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:.95rem; }
+th { text-align:left; color:var(--muted); font-weight:500; padding:10px 12px; border-bottom:1px solid var(--line); }
+td { padding:12px; border-bottom:1px solid var(--line); }
+tr:last-child td { border-bottom:none; }
+td.num { font-family:'JetBrains Mono',monospace; }
+td.rank { color:var(--muted); width:50px; }
+
+.empty { text-align:center; padding:50px 20px; }
+.empty i { font-size:2.4rem; color:var(--a); margin-bottom:12px; }
+.cta-row { display:flex; justify-content:center; margin-top:26px; }
+
+@media (max-width:700px) { .podium { grid-template-columns:1fr; } }

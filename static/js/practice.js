@@ -31,8 +31,28 @@ const CODE = [
   "app = FastAPI(title='TypeFlow')"
 ];
 
-const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"] };
-const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python code" };
+const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"], daily: ["today"] };
+const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python code", daily: "Daily challenge" };
+
+// Daily challenge: date ke hisaab se roz ek paragraph, sabke liye same (UTC date)
+const DAILY = [
+  "Every expert was once a beginner who refused to quit. Keep showing up, keep typing, and one day the words will flow without effort.",
+  "Good code is simple code. Write it clearly, test it early, and leave small notes for the person who will read it tomorrow, because that person is often you.",
+  "Speed is the by-product of accuracy. Slow down, hit every key with care, and your fingers will quietly build the rhythm that makes you fast.",
+  "A journey of a thousand commits begins with a single line of code. Push every day, learn from every error, and watch your progress grow.",
+  "The best way to predict the future is to build it. Open your editor, pick a small idea, and turn it into something real before the day ends.",
+  "Debugging is like being a detective in a crime story where you are also the culprit. Stay calm, read the error, and follow the clues one by one.",
+  "Consistency beats intensity. Twenty focused minutes every day will take you much further than a single long session once a month.",
+  "Python reads almost like plain English, which makes it a friendly place to start and a powerful place to stay for years of learning and building.",
+  "Great projects are not built in a day. They are built by people who return to the keyboard each morning and make things a little better.",
+  "Type with a calm mind and relaxed shoulders. Tension slows the fingers, while a steady breath and a light touch keep the rhythm smooth."
+];
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const dailyText = () => DAILY[Math.floor(Date.now() / 864e5) % DAILY.length];
+
+
+
+
 
 const $ = id => document.getElementById(id);
 const wordsEl = $("words"), caret = $("caret"), input = $("input"), card = $("card");
@@ -43,6 +63,7 @@ const shuffle = a => [...a].sort(() => Math.random() - 0.5);
 const cfg = { mode: "sprint", sprint: 30, goal: 25, paragraph: "short", code: "short", punct: false, nums: false };
 try { Object.assign(cfg, JSON.parse(TF.store.get("tf-cfg") || "{}")); } catch (e) {}
 if (!OPTIONS[cfg.mode]) cfg.mode = "sprint";
+if (location.hash === "#daily") cfg.mode = "daily";
 const saveCfg = () => TF.store.set("tf-cfg", JSON.stringify(cfg));
 
 /* ---------- state ---------- */
@@ -72,6 +93,7 @@ function genWords(n) {
 function buildWords() {
   if (cfg.mode === "sprint") words = genWords(120);
   else if (cfg.mode === "goal") words = genWords(cfg.goal);
+  else if (cfg.mode === "daily") words = dailyText().split(" ");
   else if (cfg.mode === "paragraph") words = rand(PARAS[cfg.paragraph]).split(" ");
   else words = shuffle(CODE).slice(0, { short: 1, medium: 2, long: 3 }[cfg.code]).join(" ").split(" ");
 }
@@ -268,7 +290,7 @@ async function saveResult(c, acc, cons, el) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + TF.token() },
       body: JSON.stringify({
-        mode: cfg.mode, option: String(cfg[cfg.mode]),
+        mode: cfg.mode, option: cfg.mode === "daily" ? todayStr() : String(cfg[cfg.mode]),
         wpm: c.wpm, raw: c.raw, accuracy: acc, consistency: cons,
         duration: Math.max(0.1, Math.round(el * 10) / 10)
       })
@@ -427,7 +449,7 @@ function renderConfig() {
   document.querySelectorAll("#seg-mode button").forEach(b => b.classList.toggle("active", b.dataset.mode === cfg.mode));
   $("chips").innerHTML = OPTIONS[cfg.mode].map(v =>
     '<button class="chip' + (String(v) === String(cfg[cfg.mode]) ? " active" : "") + '" data-v="' + v + '">' + v + (cfg.mode === "sprint" ? "s" : "") + "</button>").join("");
-  $("toggles").classList.toggle("hidden", cfg.mode === "paragraph" || cfg.mode === "code");
+  $("toggles").classList.toggle("hidden", ["paragraph", "code", "daily"].includes(cfg.mode));
   $("t-punct").classList.toggle("active", cfg.punct);
   $("t-num").classList.toggle("active", cfg.nums);
   moveInd();

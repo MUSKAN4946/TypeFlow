@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaderboard · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/leaderboard.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard" class="on">Leaderboard</a><a href="/profile">Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <section class="lb-head">
+    <h1><i class="fa-solid fa-trophy grad"></i> <span class="grad">Leaderboard</span></h1>
+    <p class="muted" id="lb-sub">Top typists by best WPM</p>
+  </section>
+
+  <div class="tabs-row glass">
+    <div class="modes" id="modes"></div>
+    <div class="opts" id="opts"></div>
+  </div>
+
+  <div id="board"></div>
+
+  <div class="cta-row">
+    <a href="/practice" class="btn primary" id="play"><i class="fa-solid fa-keyboard"></i> Play this mode</a>
+  </div>
+</div>
+<script src="/static/js/leaderboard.js"></script>
+</body>
+</html>
