@@ -49,6 +49,8 @@
     const nm = document.createElement("span"); nm.className = "uname"; nm.textContent = (u.name || "").split(" ")[0];
     const out = document.createElement("button"); out.className = "icon-btn"; out.title = "Log out";
     out.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i>'; out.onclick = TF.logout;
+    av.style.cursor = "pointer"; nm.style.cursor = "pointer";
+    av.onclick = nm.onclick = () => (location.href = "/profile");
     chip.append(av, nm, out); box.appendChild(chip);
   }
 

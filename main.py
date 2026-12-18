@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 import bcrypt
 import jwt
@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import DateTime, String, create_engine, select
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")  # deploy pe env variable se badlenge
@@ -36,6 +36,26 @@ class User(Base):
     )
 
 
+class Result(Base):
+    __tablename__ = "results"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    mode: Mapped[str] = mapped_column(String(20))
+    option: Mapped[str] = mapped_column(String(20))
+    wpm: Mapped[int] = mapped_column(Integer)
+    raw: Mapped[int] = mapped_column(Integer)
+    accuracy: Mapped[int] = mapped_column(Integer)
+    consistency: Mapped[int] = mapped_column(Integer)
+    duration: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), index=True
+    )
+
+
+
+
+
+
 Base.metadata.create_all(engine)
 
 
@@ -57,6 +77,15 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=64)
+
+class ResultIn(BaseModel):
+    mode: Literal["sprint", "goal", "paragraph", "code"]
+    option: str = Field(max_length=20)
+    wpm: int = Field(ge=0, le=400)
+    raw: int = Field(ge=0, le=600)
+    accuracy: int = Field(ge=0, le=100)
+    consistency: int = Field(ge=0, le=100)
+    duration: float = Field(gt=0, le=3600)
 
 
 # ---------- Security helpers ----------
@@ -111,6 +140,10 @@ def practice():
 def auth_page():
     return FileResponse("static/auth.html")
 
+@app.get("/profile")
+def profile_page():
+    return FileResponse("static/profile.html")
+
 
 @app.get("/api/health")
 def health():
@@ -141,3 +174,60 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
 @app.get("/api/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+
+@app.post("/api/results", status_code=201)
+def save_result(
+    data: ResultIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    prev_best = db.scalar(
+        select(func.max(Result.wpm)).where(
+            Result.user_id == user.id,
+            Result.mode == data.mode,
+            Result.option == data.option,
+        )
+    )
+    db.add(Result(user_id=user.id, **data.model_dump()))
+    db.commit()
+    is_pb = data.wpm > 0 and (prev_best is None or data.wpm > prev_best)
+    return {"saved": True, "is_pb": is_pb}
+
+
+@app.get("/api/profile")
+def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(Result).where(Result.user_id == user.id).order_by(Result.created_at)
+    ).all()
+
+    def iso(d: datetime) -> str:
+        return d.isoformat() + "Z"  # database me time UTC me save hota hai
+
+    n = len(rows)
+    bests: dict = {}
+    for r in rows:
+        k = f"{r.mode}|{r.option}"
+        if k not in bests or r.wpm > bests[k]["wpm"]:
+            bests[k] = {"mode": r.mode, "option": r.option, "wpm": r.wpm, "accuracy": r.accuracy}
+
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=400)
+    return {
+        "user": {**user_out(user), "joined": iso(user.created_at)},
+        "totals": {
+            "tests": n,
+            "avg_wpm": round(sum(r.wpm for r in rows) / n) if n else 0,
+            "best_wpm": max((r.wpm for r in rows), default=0),
+            "avg_accuracy": round(sum(r.accuracy for r in rows) / n) if n else 0,
+            "seconds": round(sum(r.duration for r in rows)),
+        },
+        "bests": sorted(bests.values(), key=lambda b: -b["wpm"]),
+        "history": [{"wpm": r.wpm, "accuracy": r.accuracy, "at": iso(r.created_at)} for r in rows[-30:]],
+        "recent": [
+            {"mode": r.mode, "option": r.option, "wpm": r.wpm, "accuracy": r.accuracy,
+             "consistency": r.consistency, "at": iso(r.created_at)}
+            for r in reversed(rows[-15:])
+        ],
+        "activity": [iso(r.created_at) for r in rows if r.created_at >= cutoff],
+    }

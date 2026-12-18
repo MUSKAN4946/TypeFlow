@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/profile.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="#" data-soon>Leaderboard</a><a href="/profile" class="on">Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <div id="loading" class="muted center"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading your profile...</div>
+
+  <div id="content" class="hidden">
+    <section class="p-head glass">
+      <div class="p-av" id="p-av"></div>
+      <div class="p-info">
+        <h1 id="p-name"></h1>
+        <p class="muted" id="p-email"></p>
+        <p class="muted small" id="p-joined"></p>
+      </div>
+      <div class="streaks">
+        <div class="streak"><i class="fa-solid fa-fire" style="color:var(--gold)"></i><div><b id="st-cur">0</b><span>current streak</span></div></div>
+        <div class="streak"><i class="fa-solid fa-trophy" style="color:var(--b)"></i><div><b id="st-best">0</b><span>longest streak</span></div></div>
+      </div>
+    </section>
+
+    <section class="tiles">
+      <div class="tile glass"><span>Tests</span><b id="t-tests">0</b></div>
+      <div class="tile glass"><span>Best WPM</span><b class="grad" id="t-best">0</b></div>
+      <div class="tile glass"><span>Avg WPM</span><b id="t-avg">0</b></div>
+      <div class="tile glass"><span>Avg accuracy</span><b id="t-acc">0%</b></div>
+      <div class="tile glass"><span>Time typed</span><b id="t-time">0m</b></div>
+    </section>
+
+    <section class="panel glass">
+      <h3>Activity <small class="muted" id="act-sub"></small></h3>
+      <div class="heat-scroll" id="heat-scroll">
+        <div class="heat-wrap">
+          <div class="months" id="months"></div>
+          <div class="heat" id="heat"></div>
+        </div>
+      </div>
+      <div class="legend muted">Less
+        <i class="cell l0"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell l3"></i><i class="cell l4"></i> More</div>
+    </section>
+
+    <section class="panel glass">
+      <h3>Progress (last 30 tests)</h3>
+      <div class="chart-box"><canvas id="chart"></canvas></div>
+    </section>
+
+    <section class="panel glass">
+      <h3>Personal bests</h3>
+      <div class="bests" id="bests"></div>
+    </section>
+
+    <section class="panel glass">
+      <h3>Recent tests</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Mode</th><th>WPM</th><th>Accuracy</th><th>Consistency</th><th>Date</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="empty glass hidden" id="empty">
+      <i class="fa-regular fa-keyboard"></i>
+      <h3>No tests yet</h3>
+      <p class="muted">Complete your first test while logged in and your stats will appear here.</p>
+      <a href="/practice" class="btn primary">Start practice</a>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/js/profile.js"></script>
+</body>
+</html>

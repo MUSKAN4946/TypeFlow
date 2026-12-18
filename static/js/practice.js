@@ -218,12 +218,18 @@ function finish() {
   $("res-sub").textContent = NAMES[cfg.mode] + " · " + cfg[cfg.mode] + (cfg.mode === "sprint" ? "s" : "") + " · english";
   $("res-title").textContent = c.wpm < 20 ? "Warming up 🌱" : c.wpm < 40 ? "Good start 👍" : c.wpm < 60 ? "Nice speed 🚀" : c.wpm < 80 ? "Fast fingers ⚡" : "Lightning! 🔥";
 
-  // personal best
-  const key = "tf-pb-" + cfg.mode + "-" + cfg[cfg.mode];
-  const best = parseInt(TF.store.get(key) || "0");
-  const isPB = c.wpm > best && c.wpm > 0;
-  $("res-badge").classList.toggle("hidden", !isPB);
-  if (isPB) { TF.store.set(key, String(c.wpm)); confetti(); }
+  // personal best (guest: browser me, logged-in: server se)
+  const loggedIn = !!(TF.user() && TF.token());
+  $("res-badge").classList.add("hidden");
+  if (!loggedIn) {
+    const key = "tf-pb-" + cfg.mode + "-" + cfg[cfg.mode];
+    const best = parseInt(TF.store.get(key) || "0");
+    if (c.wpm > best && c.wpm > 0) {
+      TF.store.set(key, String(c.wpm));
+      $("res-badge").classList.remove("hidden");
+      confetti();
+    }
+  }
 
   // weak keys
   const box = $("weak"); box.replaceChildren();
@@ -238,14 +244,59 @@ function finish() {
 
   // save card
   const sc = $("save-card"); sc.replaceChildren();
-  const p = document.createElement("span"), u = TF.user();
-  if (u && TF.token()) { p.textContent = "Signed in as " + u.name + ". Saving results to your profile is coming in the next update."; sc.appendChild(p); }
-  else {
-    p.textContent = "Log in to track your progress and join the leaderboard."; sc.appendChild(p);
-    const a = document.createElement("a"); a.href = "/auth"; a.className = "btn primary sm"; a.textContent = "Log in"; sc.appendChild(a);
+  if (loggedIn) {
+    if (keystrokes > 0) saveResult(c, acc, cons, el);
+  } else {
+    const p = document.createElement("span");
+    p.textContent = "Log in to save your results, build a streak and track progress.";
+    const a = document.createElement("a"); a.href = "/auth"; a.className = "btn primary sm"; a.textContent = "Log in";
+    sc.append(p, a);
   }
   drawChart();
 }
+
+
+
+
+async function saveResult(c, acc, cons, el) {
+  const sc = $("save-card");
+  const msg = document.createElement("span");
+  msg.textContent = "Saving your result...";
+  sc.replaceChildren(msg);
+  try {
+    const res = await fetch("/api/results", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + TF.token() },
+      body: JSON.stringify({
+        mode: cfg.mode, option: String(cfg[cfg.mode]),
+        wpm: c.wpm, raw: c.raw, accuracy: acc, consistency: cons,
+        duration: Math.max(0.1, Math.round(el * 10) / 10)
+      })
+    });
+    if (res.status === 401) {
+      TF.clearAuth();
+      msg.textContent = "Session expired. Please log in again to save results.";
+      const a = document.createElement("a"); a.href = "/auth"; a.className = "btn primary sm"; a.textContent = "Log in";
+      sc.append(a); return;
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error("save failed");
+    msg.textContent = "Saved to your profile ✓";
+    const a = document.createElement("a"); a.href = "/profile"; a.className = "btn ghost sm"; a.textContent = "View profile";
+    sc.append(a);
+    if (data.is_pb) { $("res-badge").classList.remove("hidden"); confetti(); }
+  } catch (e) {
+    msg.textContent = "Could not save this result. Check your connection.";
+  }
+}
+
+
+
+
+
+
+
+
 
 function drawChart() {
   if (typeof Chart === "undefined") return;
