@@ -79,7 +79,7 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=64)
 
 class ResultIn(BaseModel):
-    mode: Literal["sprint", "goal", "paragraph", "code"]
+    mode: Literal["sprint", "goal", "paragraph", "code", "daily"]
     option: str = Field(max_length=20)
     wpm: int = Field(ge=0, le=400)
     raw: int = Field(ge=0, le=600)
@@ -144,6 +144,10 @@ def auth_page():
 def profile_page():
     return FileResponse("static/profile.html")
 
+@app.get("/leaderboard")
+def leaderboard_page():
+    return FileResponse("static/leaderboard.html")
+
 
 @app.get("/api/health")
 def health():
@@ -183,6 +187,8 @@ def save_result(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
+    if data.mode == "daily" and data.option != datetime.now(timezone.utc).strftime("%Y-%m-%d"):
+        raise HTTPException(400, "This daily challenge has expired")
     prev_best = db.scalar(
         select(func.max(Result.wpm)).where(
             Result.user_id == user.id,
@@ -194,7 +200,6 @@ def save_result(
     db.commit()
     is_pb = data.wpm > 0 and (prev_best is None or data.wpm > prev_best)
     return {"saved": True, "is_pb": is_pb}
-
 
 @app.get("/api/profile")
 def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -208,6 +213,8 @@ def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
     n = len(rows)
     bests: dict = {}
     for r in rows:
+        if r.mode == "daily":
+            continue
         k = f"{r.mode}|{r.option}"
         if k not in bests or r.wpm > bests[k]["wpm"]:
             bests[k] = {"mode": r.mode, "option": r.option, "wpm": r.wpm, "accuracy": r.accuracy}
@@ -231,3 +238,32 @@ def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
         ],
         "activity": [iso(r.created_at) for r in rows if r.created_at >= cutoff],
     }
+
+
+@app.get("/api/leaderboard")
+def leaderboard(
+    mode: Literal["sprint", "goal", "paragraph", "code", "daily"] = "sprint",
+    option: str = "30",
+    db: Session = Depends(get_db),
+):
+    if mode == "daily":
+        option = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    rows = db.execute(
+        select(
+            User.id,
+            User.name,
+            func.max(Result.wpm).label("wpm"),
+            func.avg(Result.accuracy).label("acc"),
+            func.count(Result.id).label("tests"),
+        )
+        .join(Result, Result.user_id == User.id)
+        .where(Result.mode == mode, Result.option == option)
+        .group_by(User.id, User.name)
+        .order_by(func.max(Result.wpm).desc(), User.name)
+        .limit(20)
+    ).all()
+    return [
+        {"rank": i + 1, "user_id": r.id, "name": r.name, "wpm": r.wpm,
+         "accuracy": round(r.acc or 0), "tests": r.tests}
+        for i, r in enumerate(rows)
+    ]
