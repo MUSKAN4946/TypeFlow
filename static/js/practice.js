@@ -1,0 +1,402 @@
+const WORDS = "the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us hold old around write long part turn real seem might place mean help line same follow large move live thing great little world house point right big high small night found still learn plant cover food sun four between state keep never last let thought city tree cross farm hard start story far sea draw left late run while press close life few north open example begin always those both paper together group often important until children side feet car mile walk white began grow took river carry once book hear stop without second later miss idea enough eat face watch".split(" ");
+
+const PARAS = {
+  short: [
+    "Practice makes progress, and progress makes confidence in everything you build.",
+    "Small steps every single day lead to big results over a long period of time.",
+    "Focus on accuracy first and the speed will follow naturally as you improve."
+  ],
+  medium: [
+    "A good developer is not someone who never makes mistakes, but someone who learns from every bug and writes better code the next day.",
+    "Typing fast is a skill built through patience. Keep your eyes on the words, relax your hands, and let the rhythm come to you."
+  ],
+  long: [
+    "The keyboard is a tool and typing is a craft. When you practice with care, your fingers learn the shape of every word, and soon you stop thinking about the keys at all. That is when real flow begins, and the words simply appear on the screen as fast as you can think them.",
+    "Python is loved for its readable syntax and its huge community. From small scripts to large web applications, it lets developers turn ideas into working software quickly, and that is exactly why so many beginners choose it as their first language."
+  ]
+};
+
+const CODE = [
+  "def add(a, b): return a + b",
+  "for i in range(5): print(i * 2)",
+  "nums = [x ** 2 for x in range(10)]",
+  "print(f'Hello, {name}!')",
+  "user = {'name': 'Muskan', 'role': 'dev'}",
+  "total = sum(n for n in nums if n % 2 == 0)",
+  "squares = list(map(lambda x: x * x, nums))",
+  "import random; print(random.choice(nums))",
+  "if score >= 90 and passed: print('great')",
+  "class Dog: sound = 'woof'",
+  "data = sorted(items, key=len, reverse=True)",
+  "app = FastAPI(title='TypeFlow')"
+];
+
+const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"] };
+const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python code" };
+
+const $ = id => document.getElementById(id);
+const wordsEl = $("words"), caret = $("caret"), input = $("input"), card = $("card");
+const rand = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => [...a].sort(() => Math.random() - 0.5);
+
+/* ---------- config ---------- */
+const cfg = { mode: "sprint", sprint: 30, goal: 25, paragraph: "short", code: "short", punct: false, nums: false };
+try { Object.assign(cfg, JSON.parse(TF.store.get("tf-cfg") || "{}")); } catch (e) {}
+if (!OPTIONS[cfg.mode]) cfg.mode = "sprint";
+const saveCfg = () => TF.store.set("tf-cfg", JSON.stringify(cfg));
+
+/* ---------- state ---------- */
+let words = [], typed = [], wordIdx = 0, miss = {};
+let started = false, finished = false, timer = null, startTime = 0, timeLeft = 0;
+let keystrokes = 0, correctKeys = 0, errors = 0;
+let samples = [], sampleT = 0, prevAll = 0, prevErr = 0, chart = null;
+
+const isFixed = () => cfg.mode !== "sprint";
+
+/* ---------- words ---------- */
+function genWords(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(cfg.nums && Math.random() < 0.15 ? String(Math.floor(Math.random() * 1000)) : rand(WORDS));
+  if (cfg.punct) {
+    let cap = true;
+    out.forEach((w, i) => {
+      if (/^[a-z]/.test(w) && cap) { w = w[0].toUpperCase() + w.slice(1); cap = false; }
+      const r = Math.random();
+      if (r < 0.08) { w += "."; cap = true; } else if (r < 0.2) w += ","; else if (r < 0.23) { w += "?"; cap = true; }
+      out[i] = w;
+    });
+  }
+  return out;
+}
+
+function buildWords() {
+  if (cfg.mode === "sprint") words = genWords(120);
+  else if (cfg.mode === "goal") words = genWords(cfg.goal);
+  else if (cfg.mode === "paragraph") words = rand(PARAS[cfg.paragraph]).split(" ");
+  else words = shuffle(CODE).slice(0, { short: 1, medium: 2, long: 3 }[cfg.code]).join(" ").split(" ");
+}
+
+function makeWord(w) {
+  const s = document.createElement("span");
+  s.className = "word";
+  for (const c of w) { const l = document.createElement("span"); l.className = "letter"; l.textContent = c; s.appendChild(l); }
+  return s;
+}
+
+/* ---------- init ---------- */
+function init(same) {
+  clearInterval(timer);
+  started = finished = false; wordIdx = 0; keystrokes = correctKeys = errors = 0;
+  miss = {}; samples = []; sampleT = 0; prevAll = prevErr = 0;
+  if (same !== true) buildWords();
+  typed = words.map(() => "");
+  wordsEl.replaceChildren(...words.map(makeWord));
+  wordsEl.style.transform = "translateY(0)";
+  document.body.classList.remove("typing");
+  $("result").classList.add("hidden");
+  $("test").classList.remove("hidden");
+  $("s-wpm").textContent = "0"; $("s-acc").textContent = "100%"; $("bar").style.width = "0";
+  input.value = "";
+  setMain(); updateCaret(); focusInput();
+}
+const focusInput = () => input.focus({ preventScroll: true });
+
+function setMain() {
+  if (cfg.mode === "sprint") { $("s-lbl").textContent = "Time"; $("s-main").textContent = started ? timeLeft : cfg.sprint; }
+  else { $("s-lbl").textContent = "Words"; $("s-main").textContent = wordIdx + "/" + words.length; }
+}
+function setBar(el) {
+  const p = cfg.mode === "sprint" ? (el || 0) / cfg.sprint : wordIdx / words.length;
+  $("bar").style.width = Math.min(100, p * 100) + "%";
+}
+const accuracy = () => keystrokes ? Math.round(correctKeys / keystrokes * 100) : 100;
+
+/* ---------- caret ---------- */
+function updateCaret() {
+  const wEl = wordsEl.children[wordIdx];
+  if (!wEl) return;
+  const LH = wEl.offsetHeight;
+  const base = wordsEl.getBoundingClientRect();
+  const letters = wEl.children, t = typed[wordIdx].length;
+  const x = t < letters.length ? letters[t].getBoundingClientRect().left : letters[letters.length - 1].getBoundingClientRect().right;
+  const top = wEl.getBoundingClientRect().top - base.top;
+  const line = Math.round(top / LH);
+  const shift = line >= 2 ? (line - 1) * LH : 0;
+  wordsEl.style.transform = "translateY(" + (-shift) + "px)";
+  caret.style.left = (x - base.left) + "px";
+  caret.style.top = (top - shift + (LH - caret.offsetHeight) / 2) + "px";
+}
+
+function paintWord(i) {
+  const wEl = wordsEl.children[i], target = words[i], got = typed[i];
+  wEl.querySelectorAll(".extra").forEach(e => e.remove());
+  wEl.querySelectorAll(".letter").forEach((el, k) => {
+    el.className = "letter";
+    if (k < got.length) el.classList.add(got[k] === target[k] ? "correct" : "incorrect");
+  });
+  for (let k = target.length; k < got.length; k++) {
+    const s = document.createElement("span");
+    s.className = "letter extra"; s.textContent = got[k]; wEl.appendChild(s);
+  }
+}
+
+/* ---------- stats ---------- */
+function calc(el) {
+  let wpmChars = 0, correct = 0, incorrect = 0, extra = 0, missed = 0, spaces = 0;
+  for (let i = 0; i <= wordIdx && i < words.length; i++) {
+    const w = words[i], g = typed[i], done = i < wordIdx;
+    if (!done && !g) continue;
+    let ok = 0;
+    for (let k = 0; k < Math.max(w.length, g.length); k++) {
+      if (k < g.length && k < w.length) { if (g[k] === w[k]) { correct++; ok++; } else incorrect++; }
+      else if (k >= w.length) extra++;
+      else if (done) missed++;
+    }
+    if (done) { spaces++; if (g === w) wpmChars += w.length + 1; } else wpmChars += ok;
+  }
+  const mins = Math.max(el, 1) / 60;
+  const all = correct + incorrect + extra + spaces;
+  return { wpm: Math.round(wpmChars / 5 / mins), raw: Math.round(all / 5 / mins), all, correct, incorrect, extra, missed };
+}
+
+function addSample(t) {
+  const c = calc(t), dt = Math.max(t - sampleT, 0.1);
+  samples.push({ t: samples.length + 1, wpm: c.wpm, raw: Math.round((c.all - prevAll) * 12 / dt), err: errors - prevErr });
+  prevAll = c.all; prevErr = errors; sampleT = t;
+}
+
+/* ---------- flow ---------- */
+function startTest() {
+  started = true; startTime = performance.now(); timeLeft = cfg.sprint;
+  document.body.classList.add("typing");
+  timer = setInterval(tick, 100);
+}
+
+function tick() {
+  const el = (performance.now() - startTime) / 1000;
+  if (cfg.mode === "sprint") timeLeft = Math.max(0, Math.ceil(cfg.sprint - el));
+  if (el - sampleT >= 1) addSample(el);
+  $("s-wpm").textContent = calc(el).wpm;
+  $("s-acc").textContent = accuracy() + "%";
+  setMain(); setBar(el);
+  if (cfg.mode === "sprint" && el >= cfg.sprint) finish();
+}
+
+function countUp(el, to, suffix = "") {
+  const t0 = performance.now();
+  const step = now => {
+    const p = Math.min((now - t0) / 900, 1);
+    el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))) + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function finish() {
+  if (finished) return;
+  finished = true; clearInterval(timer);
+  let el = (performance.now() - startTime) / 1000;
+  if (cfg.mode === "sprint") el = cfg.sprint;
+  if (el - sampleT > 0.2) addSample(el);
+  const c = calc(el), acc = accuracy();
+
+  const raws = samples.map(s => s.raw);
+  const mean = raws.reduce((a, b) => a + b, 0) / (raws.length || 1);
+  const sd = Math.sqrt(raws.reduce((a, b) => a + (b - mean) ** 2, 0) / (raws.length || 1));
+  const cons = mean > 0 ? Math.max(0, Math.round(100 * (1 - sd / mean))) : 0;
+
+  document.body.classList.remove("typing");
+  $("test").classList.add("hidden");
+  $("result").classList.remove("hidden");
+  input.blur();
+
+  countUp($("r-wpm"), c.wpm); countUp($("r-acc"), acc, "%");
+  $("r-raw").textContent = c.raw;
+  $("r-cons").textContent = cons + "%";
+  $("r-chars").textContent = c.correct + "/" + c.incorrect + "/" + c.extra + "/" + c.missed;
+  $("r-time").textContent = Math.round(el) + "s";
+  $("res-sub").textContent = NAMES[cfg.mode] + " · " + cfg[cfg.mode] + (cfg.mode === "sprint" ? "s" : "") + " · english";
+  $("res-title").textContent = c.wpm < 20 ? "Warming up 🌱" : c.wpm < 40 ? "Good start 👍" : c.wpm < 60 ? "Nice speed 🚀" : c.wpm < 80 ? "Fast fingers ⚡" : "Lightning! 🔥";
+
+  // personal best
+  const key = "tf-pb-" + cfg.mode + "-" + cfg[cfg.mode];
+  const best = parseInt(TF.store.get(key) || "0");
+  const isPB = c.wpm > best && c.wpm > 0;
+  $("res-badge").classList.toggle("hidden", !isPB);
+  if (isPB) { TF.store.set(key, String(c.wpm)); confetti(); }
+
+  // weak keys
+  const box = $("weak"); box.replaceChildren();
+  const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (!top.length) { const s = document.createElement("span"); s.className = "muted"; s.textContent = "No mistakes. Perfect run! 🎯"; box.appendChild(s); }
+  top.forEach(([k, n]) => {
+    const s = document.createElement("span"); s.className = "key";
+    const kb = document.createElement("kbd"); kb.textContent = k;
+    const i = document.createElement("i"); i.textContent = "×" + n;
+    s.append(kb, i); box.appendChild(s);
+  });
+
+  // save card
+  const sc = $("save-card"); sc.replaceChildren();
+  const p = document.createElement("span"), u = TF.user();
+  if (u && TF.token()) { p.textContent = "Signed in as " + u.name + ". Saving results to your profile is coming in the next update."; sc.appendChild(p); }
+  else {
+    p.textContent = "Log in to track your progress and join the leaderboard."; sc.appendChild(p);
+    const a = document.createElement("a"); a.href = "/auth"; a.className = "btn primary sm"; a.textContent = "Log in"; sc.appendChild(a);
+  }
+  drawChart();
+}
+
+function drawChart() {
+  if (typeof Chart === "undefined") return;
+  const css = getComputedStyle(document.documentElement);
+  const a = css.getPropertyValue("--a").trim(), b = css.getPropertyValue("--b").trim();
+  const muted = css.getPropertyValue("--muted").trim(), bad = css.getPropertyValue("--bad").trim(), dim = css.getPropertyValue("--dim").trim();
+  const ctx = $("chart").getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 0, 250);
+  grad.addColorStop(0, a + "55"); grad.addColorStop(1, a + "00");
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: samples.map(s => s.t),
+      datasets: [
+        { label: "wpm", data: samples.map(s => s.wpm), borderColor: a, backgroundColor: grad, fill: true, tension: .35, pointRadius: 3, borderWidth: 3, pointBackgroundColor: b },
+        { label: "raw", data: samples.map(s => s.raw), borderColor: dim, tension: .35, pointRadius: 0, borderWidth: 2, borderDash: [6, 5] },
+        { label: "errors", data: samples.map(s => s.err > 0 ? s.wpm : null), showLine: false, pointStyle: "crossRot", pointRadius: 6, pointBorderColor: bad, pointBorderWidth: 2 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { color: muted, usePointStyle: true, boxWidth: 8 } } },
+      scales: {
+        x: { ticks: { color: muted }, grid: { display: false }, title: { display: true, text: "seconds", color: muted } },
+        y: { beginAtZero: true, ticks: { color: muted }, grid: { color: dim + "44" }, title: { display: true, text: "wpm", color: muted } }
+      }
+    }
+  });
+}
+window.addEventListener("tf-theme", () => { if (!$("result").classList.contains("hidden")) drawChart(); });
+
+function confetti() {
+  const c = $("confetti"), ctx = c.getContext("2d");
+  c.width = innerWidth; c.height = innerHeight;
+  const cols = ["#7c5cff", "#22d3ee", "#fbbf24", "#fb4b6a", "#34d399"];
+  const ps = Array.from({ length: 140 }, () => ({
+    x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - .5) * 16, vy: Math.random() * -14 - 4,
+    s: Math.random() * 7 + 4, c: rand(cols), r: Math.random() * 6, vr: (Math.random() - .5) * .4
+  }));
+  let f = 0;
+  (function loop() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ps.forEach(p => {
+      p.vy += .35; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+      ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * .6); ctx.restore();
+    });
+    if (++f < 150) requestAnimationFrame(loop); else ctx.clearRect(0, 0, c.width, c.height);
+  })();
+}
+
+/* ---------- typing ---------- */
+function typeChar(ch) {
+  if (finished) return;
+  if (!started) startTest();
+  keystrokes++;
+  const target = words[wordIdx], len = typed[wordIdx].length;
+  if (len < target.length && ch === target[len]) correctKeys++;
+  else { errors++; if (len < target.length) miss[target[len]] = (miss[target[len]] || 0) + 1; }
+  if (len < target.length + 10) typed[wordIdx] += ch;
+  paintWord(wordIdx); bump();
+  if (isFixed() && wordIdx === words.length - 1 && typed[wordIdx].length >= target.length) finish();
+}
+
+function typeSpace() {
+  if (finished || !started || typed[wordIdx] === "") return;
+  if (isFixed() && wordIdx === words.length - 1) { finish(); return; }
+  keystrokes++; correctKeys++;
+  wordsEl.children[wordIdx].classList.toggle("error", typed[wordIdx] !== words[wordIdx]);
+  wordIdx++;
+  if (cfg.mode === "sprint" && words.length - wordIdx < 40)
+    genWords(60).forEach(w => { words.push(w); typed.push(""); wordsEl.appendChild(makeWord(w)); });
+  bump();
+}
+
+function typeBackspace() {
+  if (finished || !started) return;
+  if (typed[wordIdx] === "") {
+    if (wordIdx === 0 || typed[wordIdx - 1] === words[wordIdx - 1]) return;
+    wordIdx--; wordsEl.children[wordIdx].classList.remove("error");
+  } else { typed[wordIdx] = typed[wordIdx].slice(0, -1); paintWord(wordIdx); }
+  bump();
+}
+
+function bump() {
+  updateCaret(); setMain();
+  if (started) setBar((performance.now() - startTime) / 1000);
+  caret.classList.add("typing");
+  clearTimeout(bump.t); bump.t = setTimeout(() => caret.classList.remove("typing"), 500);
+}
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Unidentified" || e.key === "Process") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Backspace") { e.preventDefault(); typeBackspace(); }
+  else if (e.key === " ") { e.preventDefault(); typeSpace(); }
+  else if (e.key.length === 1) { e.preventDefault(); typeChar(e.key); }
+});
+input.addEventListener("input", e => {            // mobile keyboards
+  if (e.inputType === "deleteContentBackward") typeBackspace();
+  else if (e.data) for (const ch of e.data) ch === " " ? typeSpace() : typeChar(ch);
+  input.value = "";
+});
+card.addEventListener("click", focusInput);
+input.addEventListener("focus", () => card.classList.add("focused"));
+input.addEventListener("blur", () => card.classList.remove("focused"));
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Tab") { e.preventDefault(); init(); return; }
+  if (e.key === "Enter" && finished) { e.preventDefault(); init(); return; }
+  if (e.key === "Escape") { input.blur(); return; }
+  if (!finished && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== input) focusInput();
+});
+document.addEventListener("mousemove", () => document.body.classList.remove("typing"));
+window.addEventListener("resize", () => { updateCaret(); moveInd(); });
+
+/* ---------- controls ---------- */
+function moveInd() {
+  const b = document.querySelector("#seg-mode button.active");
+  if (!b) return;
+  $("seg-ind").style.width = b.offsetWidth + "px";
+  $("seg-ind").style.transform = "translateX(" + b.offsetLeft + "px)";
+}
+
+function renderConfig() {
+  document.querySelectorAll("#seg-mode button").forEach(b => b.classList.toggle("active", b.dataset.mode === cfg.mode));
+  $("chips").innerHTML = OPTIONS[cfg.mode].map(v =>
+    '<button class="chip' + (String(v) === String(cfg[cfg.mode]) ? " active" : "") + '" data-v="' + v + '">' + v + (cfg.mode === "sprint" ? "s" : "") + "</button>").join("");
+  $("toggles").classList.toggle("hidden", cfg.mode === "paragraph" || cfg.mode === "code");
+  $("t-punct").classList.toggle("active", cfg.punct);
+  $("t-num").classList.toggle("active", cfg.nums);
+  moveInd();
+}
+
+document.querySelectorAll("#seg-mode button").forEach(b => b.addEventListener("click", () => {
+  cfg.mode = b.dataset.mode; saveCfg(); renderConfig(); init();
+}));
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  cfg[cfg.mode] = isNaN(b.dataset.v) ? b.dataset.v : parseInt(b.dataset.v);
+  saveCfg(); renderConfig(); init();
+});
+$("t-punct").addEventListener("click", () => { cfg.punct = !cfg.punct; saveCfg(); renderConfig(); init(); });
+$("t-num").addEventListener("click", () => { cfg.nums = !cfg.nums; saveCfg(); renderConfig(); init(); });
+$("restart").addEventListener("click", () => init());
+$("next").addEventListener("click", () => init());
+$("repeat").addEventListener("click", () => init(true));
+
+/* ---------- start ---------- */
+renderConfig();
+init();
+if (document.fonts) document.fonts.ready.then(() => { updateCaret(); moveInd(); });

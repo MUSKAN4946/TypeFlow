@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/practice.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<canvas id="confetti"></canvas>
+
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice" class="on">Practice</a><a href="#" data-soon>Leaderboard</a><a href="#" data-soon>Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <section class="controls glass" id="controls">
+    <div class="seg" id="seg-mode">
+      <span class="seg-ind" id="seg-ind"></span>
+      <button data-mode="sprint"><i class="fa-solid fa-bolt"></i>Sprint</button>
+      <button data-mode="goal"><i class="fa-solid fa-bullseye"></i>Goal</button>
+      <button data-mode="paragraph"><i class="fa-solid fa-align-left"></i>Paragraph</button>
+      <button data-mode="code"><i class="fa-brands fa-python"></i>Python</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="chips" id="toggles">
+      <button class="chip" id="t-punct">Punctuation</button>
+      <button class="chip" id="t-num">Numbers</button>
+    </div>
+  </section>
+
+  <div id="test">
+    <section class="stats">
+      <div class="tile glass"><span>WPM</span><b id="s-wpm" class="grad">0</b></div>
+      <div class="tile glass"><span>Accuracy</span><b id="s-acc">100%</b></div>
+      <div class="tile glass"><span id="s-lbl">Time</span><b id="s-main">30</b></div>
+    </section>
+
+    <section class="card glass" id="card">
+      <div class="progress"><i id="bar"></i></div>
+      <div class="viewport" id="viewport">
+        <div id="caret"></div>
+        <div id="words"></div>
+      </div>
+      <div class="hint" id="hint"><i class="fa-regular fa-hand-pointer"></i> Click here or just start typing</div>
+    </section>
+    <input id="input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="typing input">
+
+    <div class="actions">
+      <button class="btn ghost" id="restart"><i class="fa-solid fa-rotate-right"></i> Restart</button>
+    </div>
+    <p class="tips"><kbd>Tab</kbd> restart test · <kbd>Esc</kbd> release focus</p>
+  </div>
+
+  <section id="result" class="hidden">
+    <div class="res-head">
+      <span class="pill hidden" id="res-badge"><i class="fa-solid fa-trophy"></i> New personal best!</span>
+      <h2 id="res-title">Nice run!</h2>
+      <p class="muted" id="res-sub"></p>
+    </div>
+    <div class="res-grid">
+      <div class="glass big"><span>WPM</span><b class="grad" id="r-wpm">0</b></div>
+      <div class="glass big"><span>Accuracy</span><b class="grad" id="r-acc">0%</b></div>
+      <div class="glass mini"><span>Raw</span><b id="r-raw">0</b></div>
+      <div class="glass mini"><span>Consistency</span><b id="r-cons">0%</b></div>
+      <div class="glass mini"><span>Characters</span><b id="r-chars">0</b><small>correct / wrong / extra / missed</small></div>
+      <div class="glass mini"><span>Time</span><b id="r-time">0s</b></div>
+    </div>
+    <div class="glass panel"><h3>Speed over time</h3><div class="chart-box"><canvas id="chart"></canvas></div></div>
+    <div class="glass panel"><h3>Keys to practice</h3><div class="weak" id="weak"></div></div>
+    <div class="glass panel save" id="save-card"></div>
+    <div class="actions">
+      <button class="btn primary" id="next"><i class="fa-solid fa-angles-right"></i> Next test</button>
+      <button class="btn ghost" id="repeat"><i class="fa-solid fa-rotate-right"></i> Repeat</button>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/js/practice.js"></script>
+</body>
+</html>

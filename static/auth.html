@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/auth.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="#" data-soon>Leaderboard</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button></div>
+  </header>
+
+  <main class="auth-wrap">
+    <section class="visual">
+      <h1 id="v-title">Welcome back,<br><span class="grad">typist.</span></h1>
+      <p id="v-text">Log in to continue your practice, keep your streak alive and climb the leaderboard.</p>
+      <div class="floaters">
+        <div class="fl glass"><i class="fa-solid fa-gauge-high" style="color:var(--b)"></i> 87 WPM</div>
+        <div class="fl glass"><i class="fa-solid fa-bullseye" style="color:var(--good)"></i> 98% accuracy</div>
+        <div class="fl glass"><i class="fa-solid fa-fire" style="color:var(--gold)"></i> 12 day streak</div>
+      </div>
+    </section>
+
+    <section class="auth-card glass" id="auth-card">
+      <div class="tabs" id="tabs" data-mode="login">
+        <span class="tab-ind"></span>
+        <button class="tab active" data-tab="login" type="button">Log in</button>
+        <button class="tab" data-tab="signup" type="button">Sign up</button>
+      </div>
+
+      <form id="form" novalidate>
+        <div class="error" id="error"><i class="fa-solid fa-circle-exclamation"></i><span id="error-text"></span></div>
+
+        <div class="field hidden" id="f-name">
+          <label for="name">Full name</label>
+          <div class="input"><i class="fa-solid fa-user lead"></i><input id="name" type="text" placeholder="Muskan Verma" autocomplete="name"></div>
+        </div>
+
+        <div class="field">
+          <label for="email">Email</label>
+          <div class="input"><i class="fa-solid fa-envelope lead"></i><input id="email" type="email" placeholder="you@example.com" autocomplete="email"></div>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="password" type="password" placeholder="••••••••" autocomplete="current-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+          <div class="meter hidden" id="meter" data-s="0"><i></i><i></i><i></i><i></i></div>
+          <small class="muted hidden" id="meter-text"></small>
+        </div>
+
+        <div class="field hidden" id="f-confirm">
+          <label for="confirm">Confirm password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="confirm" type="password" placeholder="••••••••" autocomplete="new-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+
+        <button class="btn primary full" id="submit" type="submit">
+          <span id="btn-text">Log in</span><i id="btn-spin" class="fa-solid fa-circle-notch fa-spin hidden"></i>
+        </button>
+      </form>
+
+      <p class="switch"><span id="switch-q">New here?</span> <a href="#" id="switch-link">Create an account</a></p>
+    </section>
+  </main>
+</div>
+<script src="/static/js/auth.js"></script>
+</body>
+</html>
