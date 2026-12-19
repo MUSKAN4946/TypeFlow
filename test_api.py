@@ -1,7 +1,10 @@
 import os
 from uuid import uuid4
 
-os.environ["DATABASE_URL"] = "sqlite:///test_typeflow.db"  # real database touch nahi hoga
+# Test ke liye alag database, taaki asli data ko kuch na ho
+if os.path.exists("test_typeflow.db"):
+    os.remove("test_typeflow.db")
+os.environ["DATABASE_URL"] = "sqlite:///test_typeflow.db"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -59,7 +62,7 @@ def test_save_result_and_leaderboard():
 
     board = client.get("/api/leaderboard", params={"mode": "sprint", "option": "30"}).json()
     assert any(row["wpm"] >= 55 for row in board)
-    assert "email" not in board[0]          # privacy: email kabhi leak nahi honi chahiye
+    assert all("email" not in row for row in board)   # privacy: email kabhi leak nahi honi chahiye
 
 
 def test_invalid_result_rejected():

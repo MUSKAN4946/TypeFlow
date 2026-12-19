@@ -1,4 +1,4 @@
-const CACHE = "typeflow-v1";   // naya version chahiye to v2, v3 kar dena
+const CACHE = "typeflow-v2";   // naya version chahiye to v2, v3 kar dena
 
 const SHELL = [
   "/", "/practice", "/leaderboard", "/auth", "/profile", "/offline",
@@ -10,7 +10,11 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => Promise.all(SHELL.map(url => c.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", e => {
