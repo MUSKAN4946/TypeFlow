@@ -17,7 +17,18 @@ ALGORITHM = "HS256"
 TOKEN_DAYS = 7
 
 # ---------- Database ----------
-engine = create_engine("sqlite:///typeflow.db", connect_args={"check_same_thread": False})
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///typeflow.db")
+# Neon/Render "postgresql://" dete hain, SQLAlchemy ko driver ka naam chahiye
+for old in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(old):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(old):]
+        break
+
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    # Neon idle hone pe so jata hai, isliye connection check + recycle zaroori hai
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
@@ -149,24 +160,7 @@ def leaderboard_page():
     return FileResponse("static/leaderboard.html")
 
 
-@app.get("/offline")
-def offline_page():
-    return FileResponse("static/offline.html")
 
-
-@app.get("/sw.js")
-def service_worker():
-    # root se serve hota hai taaki poori site ko control kar sake
-    return FileResponse(
-        "static/sw.js",
-        media_type="application/javascript",
-        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
-    )
-
-
-@app.get("/manifest.webmanifest")
-def manifest():
-    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
 
 
 
