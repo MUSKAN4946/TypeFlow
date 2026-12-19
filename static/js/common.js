@@ -67,3 +67,34 @@
     }
   });
 })();
+
+
+
+/* ---------- PWA: service worker + Install button ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstall = e;
+  const right = document.querySelector(".nav-right");
+  if (!right || document.getElementById("install-btn")) return;
+  const b = document.createElement("button");
+  b.id = "install-btn"; b.className = "btn ghost sm";
+  b.innerHTML = '<i class="fa-solid fa-download"></i> Install app';
+  b.onclick = async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    await deferredInstall.userChoice;
+    deferredInstall = null; b.remove();
+  };
+  right.prepend(b);
+});
+window.addEventListener("appinstalled", () => {
+  const b = document.getElementById("install-btn"); if (b) b.remove();
+  if (window.TF) TF.toast("TypeFlow installed 🎉");
+});

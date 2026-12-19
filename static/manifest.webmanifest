@@ -1,0 +1,19 @@
+{
+  "name": "TypeFlow",
+  "short_name": "TypeFlow",
+  "description": "A fast, modern typing speed test with live WPM, leaderboards and Python code practice.",
+  "start_url": "/practice",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0c1a",
+  "theme_color": "#7c5cff",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Daily Challenge", "url": "/practice#daily" },
+    { "name": "Leaderboard", "url": "/leaderboard" }
+  ]
+}

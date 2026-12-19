@@ -149,6 +149,28 @@ def leaderboard_page():
     return FileResponse("static/leaderboard.html")
 
 
+@app.get("/offline")
+def offline_page():
+    return FileResponse("static/offline.html")
+
+
+@app.get("/sw.js")
+def service_worker():
+    # root se serve hota hai taaki poori site ko control kar sake
+    return FileResponse(
+        "static/sw.js",
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
+
+
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "TypeFlow"}
