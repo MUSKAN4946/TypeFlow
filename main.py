@@ -12,7 +12,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")  # deploy pe env variable se badlenge
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-key-change-me-in-production-0123456789")
 ALGORITHM = "HS256"
 TOKEN_DAYS = 7
 
@@ -63,10 +63,6 @@ class Result(Base):
     )
 
 
-
-
-
-
 Base.metadata.create_all(engine)
 
 
@@ -88,6 +84,7 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=64)
+
 
 class ResultIn(BaseModel):
     mode: Literal["sprint", "goal", "paragraph", "code", "daily"]
@@ -151,20 +148,38 @@ def practice():
 def auth_page():
     return FileResponse("static/auth.html")
 
+
 @app.get("/profile")
 def profile_page():
     return FileResponse("static/profile.html")
+
 
 @app.get("/leaderboard")
 def leaderboard_page():
     return FileResponse("static/leaderboard.html")
 
 
+@app.get("/offline")
+def offline_page():
+    return FileResponse("static/offline.html")
 
 
+@app.get("/sw.js")
+def service_worker():
+    # root se serve hota hai taaki poori site ko control kar sake
+    return FileResponse(
+        "static/sw.js",
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+    )
 
 
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
 
+
+# ---------- API ----------
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "TypeFlow"}
@@ -196,7 +211,6 @@ def me(user: User = Depends(current_user)):
     return user_out(user)
 
 
-
 @app.post("/api/results", status_code=201)
 def save_result(
     data: ResultIn,
@@ -216,6 +230,7 @@ def save_result(
     db.commit()
     is_pb = data.wpm > 0 and (prev_best is None or data.wpm > prev_best)
     return {"saved": True, "is_pb": is_pb}
+
 
 @app.get("/api/profile")
 def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
