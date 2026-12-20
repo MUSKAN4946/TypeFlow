@@ -4,6 +4,9 @@ const TITLES = { sprint: ["Sprint", "fa-bolt"], goal: ["Goal", "fa-bullseye"], p
 const DEFAULT = { sprint: "30", goal: "25", paragraph: "short", code: "short", daily: "today" };
 
 let mode = "sprint", option = "30";
+let period = "all";
+const PERIODS = [["all", "All time"], ["month", "Last 30 days"], ["week", "Last 7 days"]];
+const SUBS = { all: "Top typists by best WPM", month: "Best WPM in the last 30 days", week: "Best WPM in the last 7 days" };
 if (location.hash === "#daily") { mode = "daily"; option = "today"; }
 
 function el(tag, cls, text) {
@@ -30,16 +33,23 @@ function renderTabs() {
   });
   $("play").href = mode === "daily" ? "/practice#daily" : "/practice";
   $("play").lastChild.textContent = mode === "daily" ? " Play today's challenge" : " Play this mode";
+   const p = $("periods"); p.replaceChildren();
+  p.classList.toggle("hidden", mode === "daily");
+  PERIODS.forEach(([k, label]) => {
+    const b = el("button", "pbtn" + (k === period ? " active" : ""), label);
+    b.onclick = () => { period = k; renderTabs(); load(); };
+    p.appendChild(b);
+  });
   $("lb-sub").textContent = mode === "daily"
     ? "Today's challenge · same text for everyone · resets at 00:00 UTC"
-    : "Top typists by best WPM";
+    : SUBS[period];
 }
 
 async function load() {
   const box = $("board");
   box.replaceChildren(el("p", "muted center", "Loading..."));
   try {
-    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(option));
+    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(option) + "&period=" + period);
     if (!res.ok) throw new Error();
     render(await res.json());
   } catch (e) {

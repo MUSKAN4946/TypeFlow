@@ -36,3 +36,9 @@ td.rank { color:var(--muted); width:50px; }
 .cta-row { display:flex; justify-content:center; margin-top:26px; }
 
 @media (max-width:700px) { .podium { grid-template-columns:1fr; } }
+
+
+.periods { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:-10px 0 24px; }
+.pbtn { padding:7px 16px; border-radius:999px; color:var(--muted); border:1px solid var(--line); background:var(--glass); font-size:.88rem; transition:.2s; }
+.pbtn:hover { color:var(--text); }
+.pbtn.active { color:#fff; border-color:transparent; background:linear-gradient(135deg,var(--a),var(--b)); }
