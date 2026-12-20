@@ -457,11 +457,14 @@ def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
 def leaderboard(
     mode: Literal["sprint", "goal", "paragraph", "code", "daily"] = "sprint",
     option: str = "30",
+    period: Literal["all", "week", "month"] = "all",
     db: Session = Depends(get_db),
 ):
     if mode == "daily":
         option = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    rows = db.execute(
+        period = "all"  # the daily challenge already resets every day
+
+    query = (
         select(
             User.id,
             User.name,
@@ -471,7 +474,15 @@ def leaderboard(
         )
         .join(Result, Result.user_id == User.id)
         .where(Result.mode == mode, Result.option == option)
-        .group_by(User.id, User.name)
+    )
+    if period != "all":
+        days = 7 if period == "week" else 30
+        # created_at is stored as naive UTC, so compare with a naive UTC cutoff
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+        query = query.where(Result.created_at >= cutoff)
+
+    rows = db.execute(
+        query.group_by(User.id, User.name)
         .order_by(func.max(Result.wpm).desc(), User.name)
         .limit(20)
     ).all()

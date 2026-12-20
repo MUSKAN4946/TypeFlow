@@ -1,5 +1,6 @@
 import os
 import pytest
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 # Test ke liye alag database, taaki asli data ko kuch na ho
@@ -10,6 +11,8 @@ os.environ["DATABASE_URL"] = "sqlite:///test_typeflow.db"
 from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
+
+from sqlalchemy import update  # noqa: E402
 
 client = TestClient(main.app)
 
@@ -138,3 +141,34 @@ def test_security_headers_present():
     r = client.get("/api/health")
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
+
+
+
+
+
+
+
+def test_leaderboard_period_filter():
+    _, token_new = new_user()
+    _, token_old = new_user()
+    body = {"mode": "goal", "option": "10", "raw": 90,
+            "accuracy": 97, "consistency": 80, "duration": 20}
+    client.post("/api/results", json={**body, "wpm": 77}, headers=auth(token_new))
+    client.post("/api/results", json={**body, "wpm": 99}, headers=auth(token_old))
+
+    # make the 99 wpm result look 40 days old
+    old_date = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=40)
+    with main.SessionLocal() as db:
+        db.execute(update(main.Result).where(main.Result.wpm == 99).values(created_at=old_date))
+        db.commit()
+
+    def board(period):
+        r = client.get("/api/leaderboard", params={"mode": "goal", "option": "10", "period": period})
+        assert r.status_code == 200
+        return [row["wpm"] for row in r.json()]
+
+    assert 99 in board("all")
+    assert 99 not in board("month")
+    assert 99 not in board("week")
+    assert 77 in board("week")
+    assert client.get("/api/leaderboard", params={"period": "year"}).status_code == 422
