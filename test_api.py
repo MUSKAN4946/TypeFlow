@@ -29,7 +29,7 @@ def test_health():
 
 
 def test_pages_and_pwa_files_load():
-    for path in ["/", "/practice", "/auth", "/profile", "/leaderboard",
+    for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings",
                  "/offline", "/sw.js", "/manifest.webmanifest"]:
         assert client.get(path).status_code == 200, path
 
@@ -70,3 +70,43 @@ def test_invalid_result_rejected():
     body = {"mode": "sprint", "option": "30", "wpm": 9999, "raw": 60,
             "accuracy": 96, "consistency": 80, "duration": 30}
     assert client.post("/api/results", json=body, headers=auth(token)).status_code == 422
+
+
+
+
+
+def test_update_name():
+    _, token = new_user()
+    r = client.patch("/api/me", json={"name": "New Name"}, headers=auth(token))
+    assert r.status_code == 200 and r.json()["name"] == "New Name"
+
+
+def test_change_password():
+    email, token = new_user()
+    wrong = client.post("/api/change-password",
+                        json={"current_password": "wrong-pass", "new_password": "NewPassw0rd!"},
+                        headers=auth(token))
+    assert wrong.status_code == 400
+    ok = client.post("/api/change-password",
+                     json={"current_password": "Passw0rd!x", "new_password": "NewPassw0rd!"},
+                     headers=auth(token))
+    assert ok.status_code == 200
+    old = client.post("/api/login", json={"email": email, "password": "Passw0rd!x"})
+    assert old.status_code == 401
+    new = client.post("/api/login", json={"email": email, "password": "NewPassw0rd!"})
+    assert new.status_code == 200
+
+
+def test_delete_account_removes_user_and_scores():
+    email, token = new_user()
+    body = {"mode": "sprint", "option": "30", "wpm": 40, "raw": 45,
+            "accuracy": 95, "consistency": 70, "duration": 30}
+    client.post("/api/results", json=body, headers=auth(token))
+
+    wrong = client.post("/api/delete-account", json={"password": "wrong-pass"}, headers=auth(token))
+    assert wrong.status_code == 400
+
+    ok = client.post("/api/delete-account", json={"password": "Passw0rd!x"}, headers=auth(token))
+    assert ok.status_code == 200
+    assert client.get("/api/me", headers=auth(token)).status_code == 401
+    assert client.post("/api/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 401

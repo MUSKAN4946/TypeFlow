@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, delete, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-key-change-me-in-production-0123456789")
@@ -96,6 +96,20 @@ class ResultIn(BaseModel):
     duration: float = Field(gt=0, le=3600)
 
 
+
+class NameUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=64)
+    new_password: str = Field(min_length=8, max_length=64)
+
+
+class PasswordConfirm(BaseModel):
+    password: str = Field(min_length=1, max_length=64)
+
+
 # ---------- Security helpers ----------
 def pw_bytes(p: str) -> bytes:
     return p.encode()[:72]  # bcrypt ki limit 72 bytes hai
@@ -129,6 +143,13 @@ def user_out(u: User) -> dict:
     return {"id": u.id, "name": u.name, "email": u.email}
 
 
+
+def check_password(user: User, password: str) -> bool:
+    return bcrypt.checkpw(pw_bytes(password), user.password_hash.encode())
+
+
+
+
 # ---------- App ----------
 app = FastAPI(title="TypeFlow")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -157,6 +178,14 @@ def profile_page():
 @app.get("/leaderboard")
 def leaderboard_page():
     return FileResponse("static/leaderboard.html")
+
+
+@app.get("/settings")
+def settings_page():
+    return FileResponse("static/settings.html")
+
+
+
 
 
 @app.get("/offline")
@@ -209,6 +238,58 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
 @app.get("/api/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+
+@app.patch("/api/me")
+def update_me(
+    data: NameUpdate,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    name = data.name.strip()
+    if len(name) < 2:
+        raise HTTPException(400, "Name must be at least 2 characters")
+    user.name = name
+    db.commit()
+    db.refresh(user)
+    return user_out(user)
+
+
+@app.post("/api/change-password")
+def change_password(
+    data: PasswordChange,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if not check_password(user, data.current_password):
+        raise HTTPException(400, "Current password is incorrect")
+    if data.current_password == data.new_password:
+        raise HTTPException(400, "New password must be different from the current one")
+    user.password_hash = bcrypt.hashpw(pw_bytes(data.new_password), bcrypt.gensalt()).decode()
+    db.commit()
+    return {"changed": True}
+
+
+@app.post("/api/delete-account")
+def delete_account(
+    data: PasswordConfirm,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if not check_password(user, data.password):
+        raise HTTPException(400, "Password is incorrect")
+    db.execute(delete(Result).where(Result.user_id == user.id))
+    db.delete(user)
+    db.commit()
+    return {"deleted": True}
+
+
+
+
+
+
+
 
 
 @app.post("/api/results", status_code=201)
