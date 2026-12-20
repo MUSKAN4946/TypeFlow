@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: typeflow
+      POSTGRES_PASSWORD: typeflow
+      POSTGRES_DB: typeflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U typeflow -d typeflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://typeflow:typeflow@db:5432/typeflow
+      SECRET_KEY: ${SECRET_KEY:-docker-dev-secret-key-change-me-0123456789abcdef}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

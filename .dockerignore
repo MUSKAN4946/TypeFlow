@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+.pytest_cache/
+.git/
+.github/
+docs/
+*.db
+.env
+test_api.py
+requirements-dev.txt
+make_icons.py
+README.md
+Dockerfile
+docker-compose.yml
