@@ -1,4 +1,6 @@
 # TypeFlow ⌨️
+![Tests](https://github.com/MUSKAN4946/TypeFlow/actions/workflows/tests.yml/badge.svg)
+
 
 A fast, modern typing speed test with live WPM tracking, Python code practice, daily challenges, leaderboards and an installable PWA. Built with Python (FastAPI).
 
@@ -16,6 +18,8 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 - **Profile:** personal bests, progress chart, GitHub-style activity heatmap and streaks
 - **Leaderboard:** top typists per mode with a podium view
 - **Dark / Light theme** and fully responsive UI
+- **Account settings:** change display name, change password and permanently delete your account
+- **Security:** rate limiting on login, signup and password checks, security headers, and a production secret-key check
 - **Installable PWA** with offline support
 
 ## Screenshots
@@ -37,6 +41,7 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 | Auth | bcrypt password hashing, JWT |
 | Frontend | HTML, CSS, vanilla JavaScript, Chart.js |
 | PWA | Web App Manifest, Service Worker |
+| CI | GitHub Actions (runs pytest on every push) |
 | Deploy | Render (app), Neon (database) |
 
 ## Run locally
@@ -69,10 +74,15 @@ Open http://127.0.0.1:8000
 | POST | `/api/results` | Save a test result (auth) |
 | GET | `/api/profile` | Stats, history, activity (auth) |
 | GET | `/api/leaderboard` | Top typists by mode |
+| PATCH | `/api/me` | Update display name (auth) |
+| POST | `/api/change-password` | Change password (auth) |
+| POST | `/api/delete-account` | Delete account and results (auth) |
 
 Interactive docs are available at `/docs`.
 
 ## Tests
+
+Tests run automatically on every push through GitHub Actions.
 
 ```bash
 pip install -r requirements-dev.txt
