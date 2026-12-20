@@ -55,6 +55,7 @@ function render() {
   if (!t.tests) { $("empty").classList.remove("hidden"); }
   renderBests();
   renderRecent();
+  renderBadges();
   drawChart();
 }
 
@@ -131,6 +132,34 @@ function renderRecent() {
     body.appendChild(tr);
   });
 }
+
+
+
+function renderBadges() {
+  const box = $("badges"); box.replaceChildren();
+  const list = data.badges || [];
+  $("badge-sub").textContent = list.filter(b => b.earned).length + " / " + list.length + " unlocked";
+  [...list].sort((a, b) => b.earned - a.earned).forEach(b => {
+    const d = el("div", "badge " + (b.earned ? "earned" : "locked"));
+    const ic = el("div", "bi"); ic.appendChild(el("i", b.icon));
+    d.append(ic, el("b", "", b.name), el("span", "", b.desc));
+    if (b.earned) {
+      const t = el("i", "fa-solid fa-circle-check tick");
+      d.appendChild(t);
+    } else {
+      const bar = el("div", "bar"), fill = el("i");
+      fill.style.width = Math.round(b.value / b.target * 100) + "%";
+      bar.appendChild(fill);
+      d.append(bar, el("small", "", b.value + " / " + b.target));
+    }
+    box.appendChild(d);
+  });
+}
+
+
+
+
+
 
 function drawChart() {
   if (!data || typeof Chart === "undefined" || !data.history.length) return;
