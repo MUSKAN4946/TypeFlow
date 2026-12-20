@@ -172,3 +172,32 @@ def test_leaderboard_period_filter():
     assert 99 not in board("week")
     assert 77 in board("week")
     assert client.get("/api/leaderboard", params={"period": "year"}).status_code == 422
+
+
+
+def test_longest_streak_helper():
+    from types import SimpleNamespace as NS
+    base = datetime(2026, 1, 1, 12)
+    rows = [NS(created_at=base + timedelta(days=d)) for d in (0, 1, 2, 5, 6)]
+    assert main.longest_streak(rows) == 3
+    assert main.longest_streak([]) == 0
+
+
+def test_badges_in_profile():
+    _, token = new_user()
+    first = client.get("/api/profile", headers=auth(token)).json()
+    assert len(first["badges"]) == 13
+    assert not any(b["earned"] for b in first["badges"])
+
+    body = {"mode": "sprint", "option": "30", "wpm": 55, "raw": 60,
+            "accuracy": 100, "consistency": 80, "duration": 30}
+    client.post("/api/results", json=body, headers=auth(token))
+    client.post("/api/results", json={**body, "mode": "code", "option": "short"}, headers=auth(token))
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    client.post("/api/results", json={**body, "mode": "daily", "option": today}, headers=auth(token))
+
+    profile = client.get("/api/profile", headers=auth(token)).json()
+    earned = {b["id"] for b in profile["badges"] if b["earned"]}
+    assert {"first_steps", "speed_30", "speed_50", "sharp", "pythonista", "daily"} <= earned
+    assert "speed_80" not in earned
+    assert "streak_3" not in earned

@@ -414,6 +414,63 @@ def save_result(
     return {"saved": True, "is_pb": is_pb}
 
 
+
+# ---------- Achievements ----------
+# (id, name, description, icon, stat key, target)
+BADGES = [
+    ("first_steps", "First Steps", "Complete your first test", "fa-solid fa-seedling", "tests", 1),
+    ("getting_warm", "Getting Warm", "Complete 10 tests", "fa-solid fa-fire", "tests", 10),
+    ("dedicated", "Dedicated", "Complete 100 tests", "fa-solid fa-medal", "tests", 100),
+    ("speed_30", "Warming Up", "Reach 30 WPM", "fa-solid fa-gauge", "wpm", 30),
+    ("speed_50", "Fast Fingers", "Reach 50 WPM", "fa-solid fa-bolt", "wpm", 50),
+    ("speed_80", "Speed Demon", "Reach 80 WPM", "fa-solid fa-rocket", "wpm", 80),
+    ("speed_100", "Century Club", "Reach 100 WPM", "fa-solid fa-crown", "wpm", 100),
+    ("sharp", "Sharpshooter", "Finish a test with 100% accuracy at 20+ WPM", "fa-solid fa-bullseye", "sharp", 1),
+    ("streak_3", "On a Roll", "Practice 3 days in a row", "fa-solid fa-calendar-check", "streak", 3),
+    ("streak_7", "Week Warrior", "Practice 7 days in a row", "fa-solid fa-calendar-week", "streak", 7),
+    ("streak_30", "Unstoppable", "Practice 30 days in a row", "fa-solid fa-trophy", "streak", 30),
+    ("pythonista", "Pythonista", "Complete a Python code test", "fa-brands fa-python", "code", 1),
+    ("daily", "Daily Challenger", "Complete a daily challenge", "fa-solid fa-calendar-day", "daily", 1),
+]
+
+
+def longest_streak(rows) -> int:
+    """Longest run of consecutive calendar days (UTC) with at least one test."""
+    days = sorted({r.created_at.date() for r in rows})
+    best = run = 0
+    prev = None
+    for d in days:
+        run = run + 1 if prev is not None and (d - prev).days == 1 else 1
+        best = max(best, run)
+        prev = d
+    return best
+
+
+def compute_badges(rows) -> list:
+    stats = {
+        "tests": len(rows),
+        "wpm": max((r.wpm for r in rows), default=0),
+        "streak": longest_streak(rows),
+        "sharp": sum(1 for r in rows if r.accuracy == 100 and r.wpm >= 20),
+        "code": sum(1 for r in rows if r.mode == "code"),
+        "daily": sum(1 for r in rows if r.mode == "daily"),
+    }
+    out = []
+    for bid, name, desc, icon, key, target in BADGES:
+        value = stats[key]
+        out.append({
+            "id": bid, "name": name, "desc": desc, "icon": icon,
+            "value": min(value, target), "target": target, "earned": value >= target,
+        })
+    return out
+
+
+
+
+
+
+
+
 @app.get("/api/profile")
 def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(
@@ -450,6 +507,7 @@ def profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
             for r in reversed(rows[-15:])
         ],
         "activity": [iso(r.created_at) for r in rows if r.created_at >= cutoff],
+                "badges": compute_badges(rows),
     }
 
 
