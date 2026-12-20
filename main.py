@@ -1,10 +1,12 @@
 import os
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -12,7 +14,11 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, delete, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-key-change-me-in-production-0123456789")
+DEV_KEY = "dev-only-secret-key-change-me-in-production-0123456789"
+SECRET_KEY = os.getenv("SECRET_KEY", DEV_KEY)
+if os.getenv("RENDER") and SECRET_KEY == DEV_KEY:
+    # Render sets RENDER=true automatically; never run production with the public dev key
+    raise RuntimeError("SECRET_KEY environment variable must be set in production")
 ALGORITHM = "HS256"
 TOKEN_DAYS = 7
 
@@ -64,6 +70,61 @@ class Result(Base):
 
 
 Base.metadata.create_all(engine)
+
+
+
+
+# ---------- Rate limiting (in memory) ----------
+class RateLimiter:
+    """Sliding-window limiter. Data is kept in memory, so it resets on restart."""
+
+    def __init__(self):
+        self.hits: dict = {}
+
+    def _recent(self, key: str, window: int):
+        q = self.hits.get(key)
+        if not q:
+            return None
+        now = time.monotonic()
+        while q and now - q[0] > window:
+            q.popleft()
+        if not q:
+            del self.hits[key]
+            return None
+        return q
+
+    def ensure(self, key: str, limit: int, window: int) -> None:
+        """Raise 429 if `key` already used up its `limit` hits within `window` seconds."""
+        q = self._recent(key, window)
+        if q and len(q) >= limit:
+            retry = int(window - (time.monotonic() - q[0])) + 1
+            raise HTTPException(
+                429,
+                f"Too many attempts. Please try again in {retry} seconds.",
+                headers={"Retry-After": str(retry)},
+            )
+
+    def hit(self, key: str) -> None:
+        if len(self.hits) > 5000:  # stop memory from growing forever
+            cutoff = time.monotonic() - 3600
+            self.hits = {k: q for k, q in self.hits.items() if q and q[-1] > cutoff}
+        self.hits.setdefault(key, deque()).append(time.monotonic())
+
+    def reset(self, key: str) -> None:
+        self.hits.pop(key, None)
+
+
+limiter = RateLimiter()
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+
+
+
+
 
 
 def get_db():
@@ -150,9 +211,36 @@ def check_password(user: User, password: str) -> bool:
 
 
 
+def require_password(user: User, password: str) -> bool:
+    """Check a password, but lock after 5 wrong tries in 5 minutes."""
+    key = f"pwcheck:{user.id}"
+    limiter.ensure(key, 5, 300)
+    if not check_password(user, password):
+        limiter.hit(key)
+        return False
+    limiter.reset(key)
+    return True
+
+
+
+
 # ---------- App ----------
 app = FastAPI(title="TypeFlow")
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.headers.get("x-forwarded-proto") == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
 
 
 @app.get("/")
@@ -215,7 +303,10 @@ def health():
 
 
 @app.post("/api/signup", status_code=201)
-def signup(data: SignupIn, db: Session = Depends(get_db)):
+def signup(data: SignupIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    limiter.ensure(f"signup:{ip}", 10, 3600)
+    limiter.hit(f"signup:{ip}")
     email = data.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "This email is already registered")
@@ -228,10 +319,17 @@ def signup(data: SignupIn, db: Session = Depends(get_db)):
 
 
 @app.post("/api/login")
-def login(data: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
-    if not user or not bcrypt.checkpw(pw_bytes(data.password), user.password_hash.encode()):
+def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    email = data.email.lower()
+    limiter.ensure(f"login-ip:{ip}", 20, 300)        # max 20 attempts per IP in 5 min
+    limiter.ensure(f"login-email:{email}", 5, 300)   # max 5 wrong passwords per email in 5 min
+    limiter.hit(f"login-ip:{ip}")
+    user = db.scalar(select(User).where(User.email == email))
+    if not user or not check_password(user, data.password):
+        limiter.hit(f"login-email:{email}")
         raise HTTPException(401, "Wrong email or password")
+    limiter.reset(f"login-email:{email}")
     return {"token": make_token(user.id), "user": user_out(user)}
 
 
@@ -262,7 +360,7 @@ def change_password(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    if not check_password(user, data.current_password):
+    if not require_password(user, data.current_password):
         raise HTTPException(400, "Current password is incorrect")
     if data.current_password == data.new_password:
         raise HTTPException(400, "New password must be different from the current one")
@@ -277,7 +375,7 @@ def delete_account(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    if not check_password(user, data.password):
+    if not require_password(user, data.password):
         raise HTTPException(400, "Password is incorrect")
     db.execute(delete(Result).where(Result.user_id == user.id))
     db.delete(user)
@@ -298,6 +396,9 @@ def save_result(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
+
+    limiter.ensure(f"results:{user.id}", 30, 60)   # max 30 saved tests per minute per user
+    limiter.hit(f"results:{user.id}")
     if data.mode == "daily" and data.option != datetime.now(timezone.utc).strftime("%Y-%m-%d"):
         raise HTTPException(400, "This daily challenge has expired")
     prev_best = db.scalar(

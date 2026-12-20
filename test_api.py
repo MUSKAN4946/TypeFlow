@@ -1,4 +1,5 @@
 import os
+import pytest
 from uuid import uuid4
 
 # Test ke liye alag database, taaki asli data ko kuch na ho
@@ -11,6 +12,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 
 client = TestClient(main.app)
+
+@pytest.fixture(autouse=True)
+def reset_limits():
+    main.limiter.hits.clear()   # every test starts with a clean limiter
 
 
 def new_user():
@@ -110,3 +115,26 @@ def test_delete_account_removes_user_and_scores():
     assert ok.status_code == 200
     assert client.get("/api/me", headers=auth(token)).status_code == 401
     assert client.post("/api/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 401
+
+
+def test_login_is_rate_limited():
+    email, _ = new_user()
+    for _ in range(5):
+        r = client.post("/api/login", json={"email": email, "password": "wrong-password"})
+        assert r.status_code == 401
+    blocked = client.post("/api/login", json={"email": email, "password": "wrong-password"})
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+
+
+def test_signup_is_rate_limited():
+    for _ in range(10):
+        new_user()
+    r = client.post("/api/signup", json={"name": "Spam", "email": "spam@testmail.com", "password": "Passw0rd!x"})
+    assert r.status_code == 429
+
+
+def test_security_headers_present():
+    r = client.get("/api/health")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
