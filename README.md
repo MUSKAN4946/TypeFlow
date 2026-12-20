@@ -10,7 +10,7 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 
 ## Features
 
-- **4 practice modes:** Sprint (timed), Goal (word count), Paragraph, and **Python code** typing
+- **4 practice modes:** Sprint (timed), Goal (word count), Paragraph and Code typing
 - **Daily Challenge:** one shared paragraph per day with its own leaderboard
 - **Live analytics:** WPM, raw speed, accuracy, consistency, and a result graph
 - **Weak key insights:** shows which keys you miss most
@@ -20,6 +20,9 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 - **Dark / Light theme** and fully responsive UI
 - **Account settings:** change display name, change password and permanently delete your account
 - **Security:** rate limiting on login, signup and password checks, security headers, and a production secret-key check
+- **Achievements:** 14 badges (speed, streaks, test counts, daily challenges, code languages) with progress bars
+- **Weekly and monthly leaderboards** in addition to all-time rankings
+- **Code typing in 4 languages:** Python, JavaScript, SQL and HTML, each with its own leaderboard
 - **Installable PWA** with offline support
 
 ## Screenshots
@@ -41,10 +44,22 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 | Auth | bcrypt password hashing, JWT |
 | Frontend | HTML, CSS, vanilla JavaScript, Chart.js |
 | PWA | Web App Manifest, Service Worker |
-| CI | GitHub Actions (runs pytest on every push) |
+| CI | GitHub Actions (pytest and a Docker build with a health check on every push) |
+| Containers | Docker, Docker Compose (app + PostgreSQL) |
 | Deploy | Render (app), Neon (database) |
 
 ## Run locally
+
+
+### Run with Docker
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8000. This starts the app together with a PostgreSQL database.
+
+
 
 ```bash
 git clone https://github.com/MUSKAN4946/TypeFlow.git
@@ -73,7 +88,7 @@ Open http://127.0.0.1:8000
 | GET | `/api/me` | Current user |
 | POST | `/api/results` | Save a test result (auth) |
 | GET | `/api/profile` | Stats, history, activity (auth) |
-| GET | `/api/leaderboard` | Top typists by mode |
+| GET | `/api/leaderboard` | Top typists by mode, option and period (`all`, `month`, `week`) |
 | PATCH | `/api/me` | Update display name (auth) |
 | POST | `/api/change-password` | Change password (auth) |
 | POST | `/api/delete-account` | Delete account and results (auth) |
