@@ -16,23 +16,64 @@ const PARAS = {
   ]
 };
 
-const CODE = [
-  "def add(a, b): return a + b",
-  "for i in range(5): print(i * 2)",
-  "nums = [x ** 2 for x in range(10)]",
-  "print(f'Hello, {name}!')",
-  "user = {'name': 'Muskan', 'role': 'dev'}",
-  "total = sum(n for n in nums if n % 2 == 0)",
-  "squares = list(map(lambda x: x * x, nums))",
-  "import random; print(random.choice(nums))",
-  "if score >= 90 and passed: print('great')",
-  "class Dog: sound = 'woof'",
-  "data = sorted(items, key=len, reverse=True)",
-  "app = FastAPI(title='TypeFlow')"
-];
+const CODE = {
+  python: [
+    "def add(a, b): return a + b",
+    "for i in range(5): print(i * 2)",
+    "nums = [x ** 2 for x in range(10)]",
+    "print(f'Hello, {name}!')",
+    "user = {'name': 'Muskan', 'role': 'dev'}",
+    "total = sum(n for n in nums if n % 2 == 0)",
+    "squares = list(map(lambda x: x * x, nums))",
+    "import random; print(random.choice(nums))",
+    "if score >= 90 and passed: print('great')",
+    "class Dog: sound = 'woof'",
+    "data = sorted(items, key=len, reverse=True)",
+    "app = FastAPI(title='TypeFlow')"
+  ],
+  js: [
+    "const add = (a, b) => a + b;",
+    "let doubled = [1, 2, 3].map(n => n * 2);",
+    "console.log(`Hello, ${name}!`);",
+    "for (let i = 0; i < 5; i++) console.log(i);",
+    "const user = { name: 'Muskan', role: 'dev' };",
+    "document.getElementById('app').textContent = 'Hi';",
+    "const total = nums.reduce((s, n) => s + n, 0);",
+    "fetch('/api/health').then(r => r.json());",
+    "if (score >= 90 && passed) alert('great');",
+    "const evens = nums.filter(n => n % 2 === 0);",
+    "btn.addEventListener('click', () => count++);",
+    "export default function App() { return null; }"
+  ],
+  sql: [
+    "SELECT name, age FROM users WHERE age > 18;",
+    "INSERT INTO users (name, email) VALUES ('Muskan', 'm@mail.com');",
+    "UPDATE users SET age = 22 WHERE id = 1;",
+    "DELETE FROM results WHERE wpm < 10;",
+    "SELECT COUNT(*) FROM results GROUP BY user_id;",
+    "SELECT u.name, r.wpm FROM users u JOIN results r ON r.user_id = u.id;",
+    "CREATE TABLE users (id INT PRIMARY KEY, name TEXT);",
+    "SELECT * FROM results ORDER BY wpm DESC LIMIT 10;",
+    "SELECT AVG(accuracy) FROM results WHERE mode = 'sprint';",
+    "ALTER TABLE users ADD COLUMN city VARCHAR(50);"
+  ],
+  html: [
+    '<div class="card"><h1>Hello</h1></div>',
+    '<a href="/practice" class="btn">Start</a>',
+    '<input type="text" placeholder="Your name">',
+    '<img src="logo.png" alt="TypeFlow logo">',
+    '<ul><li>One</li><li>Two</li></ul>',
+    '<button id="go" onclick="start()">Go</button>',
+    '<link rel="stylesheet" href="style.css">',
+    '<meta name="viewport" content="width=device-width">',
+    '<form method="post" action="/login"></form>',
+    '<p class="muted">Type faster. Flow better.</p>'
+  ]
+};
 
 const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"], daily: ["today"] };
-const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Python code", daily: "Daily challenge" };
+const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Code", daily: "Daily challenge" };
+const LANGS = { python: "Python", js: "JavaScript", sql: "SQL", html: "HTML" };
 
 // Daily challenge: date ke hisaab se roz ek paragraph, sabke liye same (UTC date)
 const DAILY = [
@@ -60,9 +101,10 @@ const rand = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => [...a].sort(() => Math.random() - 0.5);
 
 /* ---------- config ---------- */
-const cfg = { mode: "sprint", sprint: 30, goal: 25, paragraph: "short", code: "short", punct: false, nums: false };
+const cfg = { mode: "sprint", sprint: 30, goal: 25, paragraph: "short", code: "short", daily: "today", lang: "python", punct: false, nums: false };
 try { Object.assign(cfg, JSON.parse(TF.store.get("tf-cfg") || "{}")); } catch (e) {}
 if (!OPTIONS[cfg.mode]) cfg.mode = "sprint";
+if (!CODE[cfg.lang]) cfg.lang = "python";
 if (location.hash === "#daily") cfg.mode = "daily";
 const saveCfg = () => TF.store.set("tf-cfg", JSON.stringify(cfg));
 
@@ -95,7 +137,7 @@ function buildWords() {
   else if (cfg.mode === "goal") words = genWords(cfg.goal);
   else if (cfg.mode === "daily") words = dailyText().split(" ");
   else if (cfg.mode === "paragraph") words = rand(PARAS[cfg.paragraph]).split(" ");
-  else words = shuffle(CODE).slice(0, { short: 1, medium: 2, long: 3 }[cfg.code]).join(" ").split(" ");
+  else words = shuffle(CODE[cfg.lang]).slice(0, { short: 1, medium: 2, long: 3 }[cfg.code]).join(" ").split(" ");
 }
 
 function makeWord(w) {
@@ -132,6 +174,17 @@ function setBar(el) {
   $("bar").style.width = Math.min(100, p * 100) + "%";
 }
 const accuracy = () => keystrokes ? Math.round(correctKeys / keystrokes * 100) : 100;
+
+
+// What gets saved to the server / used for personal bests. Python keeps the plain option.
+function optionKey() {
+  if (cfg.mode === "daily") return todayStr();
+  const v = String(cfg[cfg.mode]);
+  return cfg.mode === "code" && cfg.lang !== "python" ? cfg.lang + "-" + v : v;
+}
+
+
+
 
 /* ---------- caret ---------- */
 function updateCaret() {
@@ -237,14 +290,15 @@ function finish() {
   $("r-cons").textContent = cons + "%";
   $("r-chars").textContent = c.correct + "/" + c.incorrect + "/" + c.extra + "/" + c.missed;
   $("r-time").textContent = Math.round(el) + "s";
-  $("res-sub").textContent = NAMES[cfg.mode] + " · " + cfg[cfg.mode] + (cfg.mode === "sprint" ? "s" : "") + " · english";
+  const label = cfg.mode === "code" ? LANGS[cfg.lang] + " code" : NAMES[cfg.mode];
+  $("res-sub").textContent = label + " · " + cfg[cfg.mode] + (cfg.mode === "sprint" ? "s" : "") + (cfg.mode === "code" ? "" : " · english");
   $("res-title").textContent = c.wpm < 20 ? "Warming up 🌱" : c.wpm < 40 ? "Good start 👍" : c.wpm < 60 ? "Nice speed 🚀" : c.wpm < 80 ? "Fast fingers ⚡" : "Lightning! 🔥";
 
   // personal best (guest: browser me, logged-in: server se)
   const loggedIn = !!(TF.user() && TF.token());
   $("res-badge").classList.add("hidden");
   if (!loggedIn) {
-    const key = "tf-pb-" + cfg.mode + "-" + cfg[cfg.mode];
+    const key = "tf-pb-" + cfg.mode + "-" + optionKey();
     const best = parseInt(TF.store.get(key) || "0");
     if (c.wpm > best && c.wpm > 0) {
       TF.store.set(key, String(c.wpm));
@@ -290,7 +344,7 @@ async function saveResult(c, acc, cons, el) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + TF.token() },
       body: JSON.stringify({
-        mode: cfg.mode, option: cfg.mode === "daily" ? todayStr() : String(cfg[cfg.mode]),
+        mode: cfg.mode, option: optionKey(),
         wpm: c.wpm, raw: c.raw, accuracy: acc, consistency: cons,
         duration: Math.max(0.1, Math.round(el * 10) / 10)
       })
@@ -452,6 +506,9 @@ function renderConfig() {
   $("toggles").classList.toggle("hidden", ["paragraph", "code", "daily"].includes(cfg.mode));
   $("t-punct").classList.toggle("active", cfg.punct);
   $("t-num").classList.toggle("active", cfg.nums);
+    $("langs").classList.toggle("hidden", cfg.mode !== "code");
+  $("langs").innerHTML = Object.entries(LANGS).map(([k, v]) =>
+    '<button class="chip' + (k === cfg.lang ? " active" : "") + '" data-l="' + k + '">' + v + "</button>").join("");
   moveInd();
 }
 
@@ -462,6 +519,10 @@ $("chips").addEventListener("click", e => {
   const b = e.target.closest(".chip"); if (!b) return;
   cfg[cfg.mode] = isNaN(b.dataset.v) ? b.dataset.v : parseInt(b.dataset.v);
   saveCfg(); renderConfig(); init();
+});
+$("langs").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  cfg.lang = b.dataset.l; saveCfg(); renderConfig(); init();
 });
 $("t-punct").addEventListener("click", () => { cfg.punct = !cfg.punct; saveCfg(); renderConfig(); init(); });
 $("t-num").addEventListener("click", () => { cfg.nums = !cfg.nums; saveCfg(); renderConfig(); init(); });

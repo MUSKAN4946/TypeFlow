@@ -11,7 +11,14 @@ function el(tag, cls, text) {
 const pad = n => String(n).padStart(2, "0");
 const dayKey = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const dayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-const modeLabel = (m, o) => NAMES[m] + " " + o + (m === "sprint" ? "s" : "");
+const LANG_NAMES = { js: "JavaScript", sql: "SQL", html: "HTML" };
+const modeLabel = (m, o) => {
+  if (m === "code") {
+    const [l, len] = o.includes("-") ? o.split("-") : ["python", o];
+    return (LANG_NAMES[l] || "Python") + " " + len;
+  }
+  return NAMES[m] + " " + o + (m === "sprint" ? "s" : "");
+};
 
 function fmtTime(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);

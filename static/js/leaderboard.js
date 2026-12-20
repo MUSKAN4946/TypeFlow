@@ -1,12 +1,12 @@
 const $ = id => document.getElementById(id);
 const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"], daily: [] };
-const TITLES = { sprint: ["Sprint", "fa-bolt"], goal: ["Goal", "fa-bullseye"], paragraph: ["Paragraph", "fa-align-left"], code: ["Python", "fa-brands fa-python"], daily: ["Daily", "fa-calendar-day"] };
+const TITLES = { sprint: ["Sprint", "fa-bolt"], goal: ["Goal", "fa-bullseye"], paragraph: ["Paragraph", "fa-align-left"], code: ["Code", "fa-code"], daily: ["Daily", "fa-calendar-day"] };
 const DEFAULT = { sprint: "30", goal: "25", paragraph: "short", code: "short", daily: "today" };
-
-let mode = "sprint", option = "30";
-let period = "all";
+const LANGS = { python: "Python", js: "JavaScript", sql: "SQL", html: "HTML" };
 const PERIODS = [["all", "All time"], ["month", "Last 30 days"], ["week", "Last 7 days"]];
 const SUBS = { all: "Top typists by best WPM", month: "Best WPM in the last 30 days", week: "Best WPM in the last 7 days" };
+
+let mode = "sprint", option = "30", lang = "python", period = "all";
 if (location.hash === "#daily") { mode = "daily"; option = "today"; }
 
 function el(tag, cls, text) {
@@ -15,6 +15,9 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+
+// Python keeps the plain option; other code languages are saved as "js-short", "sql-medium", ...
+const optionValue = () => (mode === "code" && lang !== "python" ? lang + "-" + option : option);
 
 function renderTabs() {
   const m = $("modes"); m.replaceChildren();
@@ -25,21 +28,32 @@ function renderTabs() {
     b.onclick = () => { mode = k; option = DEFAULT[k]; history.replaceState(null, "", k === "daily" ? "#daily" : "/leaderboard"); renderTabs(); load(); };
     m.appendChild(b);
   });
+
   const o = $("opts"); o.replaceChildren();
+  if (mode === "code") {
+    Object.entries(LANGS).forEach(([k, v]) => {
+      const b = el("button", "obtn" + (k === lang ? " active" : ""), v);
+      b.onclick = () => { lang = k; renderTabs(); load(); };
+      o.appendChild(b);
+    });
+    o.appendChild(el("span", "sep"));
+  }
   OPTIONS[mode].forEach(v => {
     const b = el("button", "obtn" + (String(v) === option ? " active" : ""), v + (mode === "sprint" ? "s" : ""));
     b.onclick = () => { option = String(v); renderTabs(); load(); };
     o.appendChild(b);
   });
-  $("play").href = mode === "daily" ? "/practice#daily" : "/practice";
-  $("play").lastChild.textContent = mode === "daily" ? " Play today's challenge" : " Play this mode";
-   const p = $("periods"); p.replaceChildren();
+
+  const p = $("periods"); p.replaceChildren();
   p.classList.toggle("hidden", mode === "daily");
   PERIODS.forEach(([k, label]) => {
     const b = el("button", "pbtn" + (k === period ? " active" : ""), label);
     b.onclick = () => { period = k; renderTabs(); load(); };
     p.appendChild(b);
   });
+
+  $("play").href = mode === "daily" ? "/practice#daily" : "/practice";
+  $("play").lastChild.textContent = mode === "daily" ? " Play today's challenge" : " Play this mode";
   $("lb-sub").textContent = mode === "daily"
     ? "Today's challenge · same text for everyone · resets at 00:00 UTC"
     : SUBS[period];
@@ -49,7 +63,7 @@ async function load() {
   const box = $("board");
   box.replaceChildren(el("p", "muted center", "Loading..."));
   try {
-    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(option) + "&period=" + period);
+    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(optionValue()) + "&period=" + period);
     if (!res.ok) throw new Error();
     render(await res.json());
   } catch (e) {
