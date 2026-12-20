@@ -186,7 +186,7 @@ def test_longest_streak_helper():
 def test_badges_in_profile():
     _, token = new_user()
     first = client.get("/api/profile", headers=auth(token)).json()
-    assert len(first["badges"]) == 13
+    assert len(first["badges"]) == 14
     assert not any(b["earned"] for b in first["badges"])
 
     body = {"mode": "sprint", "option": "30", "wpm": 55, "raw": 60,
@@ -201,3 +201,19 @@ def test_badges_in_profile():
     assert {"first_steps", "speed_30", "speed_50", "sharp", "pythonista", "daily"} <= earned
     assert "speed_80" not in earned
     assert "streak_3" not in earned
+
+
+
+
+
+def test_code_languages_and_polyglot_badge():
+    _, token = new_user()
+    base = {"mode": "code", "raw": 60, "accuracy": 96, "consistency": 80, "duration": 30, "wpm": 40}
+    for opt in ("short", "js-short", "sql-medium"):
+        r = client.post("/api/results", json={**base, "option": opt}, headers=auth(token))
+        assert r.status_code == 201
+        badges = client.get("/api/profile", headers=auth(token)).json()["badges"]
+    earned = {b["id"] for b in badges if b["earned"]}
+    assert {"pythonista", "polyglot"} <= earned
+    board = client.get("/api/leaderboard", params={"mode": "code", "option": "js-short"}).json()
+    assert any(row["wpm"] == 40 for row in board)

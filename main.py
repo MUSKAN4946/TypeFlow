@@ -429,7 +429,8 @@ BADGES = [
     ("streak_3", "On a Roll", "Practice 3 days in a row", "fa-solid fa-calendar-check", "streak", 3),
     ("streak_7", "Week Warrior", "Practice 7 days in a row", "fa-solid fa-calendar-week", "streak", 7),
     ("streak_30", "Unstoppable", "Practice 30 days in a row", "fa-solid fa-trophy", "streak", 30),
-    ("pythonista", "Pythonista", "Complete a Python code test", "fa-brands fa-python", "code", 1),
+    ("pythonista", "Pythonista", "Complete a Python code test", "fa-brands fa-python", "python", 1),
+    ("polyglot", "Polyglot", "Complete code tests in 3 different languages", "fa-solid fa-language", "langs", 3),
     ("daily", "Daily Challenger", "Complete a daily challenge", "fa-solid fa-calendar-day", "daily", 1),
 ]
 
@@ -447,12 +448,16 @@ def longest_streak(rows) -> int:
 
 
 def compute_badges(rows) -> list:
+    code_rows = [r for r in rows if r.mode == "code"]
+    # Python keeps the plain option ("short"); other languages use "js-short", "sql-medium", ...
+    langs = {r.option.split("-")[0] if "-" in r.option else "python" for r in code_rows}
     stats = {
         "tests": len(rows),
         "wpm": max((r.wpm for r in rows), default=0),
         "streak": longest_streak(rows),
         "sharp": sum(1 for r in rows if r.accuracy == 100 and r.wpm >= 20),
-        "code": sum(1 for r in rows if r.mode == "code"),
+        "python": sum(1 for r in code_rows if "-" not in r.option),
+        "langs": len(langs),
         "daily": sum(1 for r in rows if r.mode == "daily"),
     }
     out = []
