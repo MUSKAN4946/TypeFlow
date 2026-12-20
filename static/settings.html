@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
+  <link rel="stylesheet" href="/static/css/auth.css">
+  <link rel="stylesheet" href="/static/css/settings.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard">Leaderboard</a><a href="/profile">Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <main class="s-wrap">
+    <h1 class="s-title">Account <span class="grad">settings</span></h1>
+
+    <section class="glass s-card">
+      <h3>Profile</h3>
+      <p class="muted small" id="s-email"></p>
+      <form id="f-name" novalidate>
+        <div class="field">
+          <label for="name">Display name</label>
+          <div class="input"><i class="fa-solid fa-user lead"></i><input id="name" type="text" maxlength="60" autocomplete="name"></div>
+        </div>
+        <div class="msg" id="m-name"></div>
+        <button class="btn primary" type="submit" id="b-name">Save name</button>
+      </form>
+    </section>
+
+    <section class="glass s-card">
+      <h3>Change password</h3>
+      <p class="muted small">Use at least 8 characters.</p>
+      <form id="f-pass" novalidate>
+        <div class="field">
+          <label for="cur">Current password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="cur" type="password" autocomplete="current-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="new">New password</label>
+          <div class="input">
+            <i class="fa-solid fa-key lead"></i>
+            <input id="new" type="password" autocomplete="new-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="new2">Confirm new password</label>
+          <div class="input">
+            <i class="fa-solid fa-key lead"></i>
+            <input id="new2" type="password" autocomplete="new-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="msg" id="m-pass"></div>
+        <button class="btn primary" type="submit" id="b-pass">Update password</button>
+      </form>
+    </section>
+
+    <section class="glass s-card danger">
+      <h3><i class="fa-solid fa-triangle-exclamation"></i> Delete account</h3>
+      <p class="muted small">This permanently deletes your account, all your results and your leaderboard entries. This cannot be undone.</p>
+      <form id="f-del" novalidate>
+        <div class="field">
+          <label for="del-pass">Your password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="del-pass" type="password" autocomplete="current-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="del-word">Type <b>DELETE</b> to confirm</label>
+          <div class="input"><i class="fa-solid fa-keyboard lead"></i><input id="del-word" type="text" autocomplete="off" placeholder="DELETE"></div>
+        </div>
+        <div class="msg" id="m-del"></div>
+        <button class="btn danger-btn" type="submit" id="b-del" disabled>Delete my account</button>
+      </form>
+    </section>
+  </main>
+</div>
+<script src="/static/js/settings.js"></script>
+</body>
+</html>
