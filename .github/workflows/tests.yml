@@ -24,3 +24,25 @@ jobs:
 
       - name: Run tests
         run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t typeflow .
+
+      - name: Start container and check health
+        run: |
+          docker run -d -p 8000:8000 --name tf typeflow
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:8000/api/health; then
+              echo " container is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs tf
+          exit 1
