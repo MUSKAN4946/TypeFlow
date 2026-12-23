@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
+  <link rel="stylesheet" href="/static/css/auth.css">
+  <link rel="stylesheet" href="/static/css/race.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard">Leaderboard</a><a href="/race" class="on">Race</a><a href="/friends">Friends</a><a href="/profile">Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <div class="conn hidden" id="conn"><i class="fa-solid fa-plug-circle-xmark"></i><span id="conn-text"></span><button class="btn ghost sm" id="reload">Reconnect</button></div>
+
+  <main class="r-wrap">
+    <h1 class="r-title"><i class="fa-solid fa-flag-checkered grad"></i> <span class="grad">Multiplayer race</span></h1>
+
+    <!-- 1. Menu -->
+    <section id="v-menu" class="glass r-card">
+      <p class="muted" id="status">Connecting...</p>
+      <div class="menu-grid">
+        <div>
+          <h3>Create a room</h3>
+          <p class="muted small">You get a 4-letter code to share with up to 3 friends.</p>
+          <button class="btn primary" id="b-create" disabled><i class="fa-solid fa-plus"></i> Create room</button>
+        </div>
+        <div>
+          <h3>Join a room</h3>
+          <p class="muted small">Enter the code your friend gave you.</p>
+          <div class="join-row">
+            <div class="input"><i class="fa-solid fa-hashtag lead"></i><input id="code" maxlength="4" placeholder="ABCD" autocomplete="off" style="text-transform:uppercase"></div>
+            <button class="btn primary" id="b-join" disabled>Join</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Lobby -->
+    <section id="v-lobby" class="glass r-card hidden">
+      <p class="muted center-t">Room code</p>
+      <div class="code-big" id="l-code">----</div>
+      <div class="center-t"><button class="btn ghost sm" id="b-copy"><i class="fa-solid fa-link"></i> Copy invite link</button></div>
+      <h3 class="sec">Players <span class="count" id="l-count">1/4</span></h3>
+      <div id="l-players"></div>
+      <div class="r-actions">
+        <button class="btn primary" id="b-start"><i class="fa-solid fa-flag-checkered"></i> Start race</button>
+        <button class="btn ghost" id="b-leave1">Leave</button>
+      </div>
+      <p class="muted small center-t" id="l-hint"></p>
+    </section>
+
+    <!-- 3. Race -->
+    <section id="v-race" class="hidden">
+      <div class="glass r-card lanes" id="lanes"></div>
+      <div class="glass r-card r-text-card" id="r-card">
+        <div class="count hidden" id="count">3</div>
+        <div id="race-text"></div>
+        <div class="my-status hidden" id="my-status"></div>
+      </div>
+      <input id="input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="race typing input" disabled>
+      <p class="muted small center-t">Click the text and type. Fix mistakes with Backspace. Pasting is disabled.</p>
+    </section>
+
+    <!-- 4. Results -->
+    <section id="v-done" class="glass r-card hidden">
+      <h2 class="center-t">Race results 🏁</h2>
+      <div id="d-list"></div>
+      <div class="r-actions">
+        <button class="btn primary" id="b-again">Race again</button>
+        <button class="btn ghost" id="b-leave2">Leave</button>
+      </div>
+      <p class="muted small center-t" id="d-hint"></p>
+    </section>
+  </main>
+</div>
+<script src="/static/js/race.js"></script>
+</body>
+</html>
