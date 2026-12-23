@@ -37,6 +37,12 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 |---|---|
 | ![Profile](docs/screenshots/profile.png) | ![Leaderboard](docs/screenshots/leaderboard.png) |
 
+| Race | Friends |
+|---|---|
+| ![Race](docs/screenshots/race.png) | ![Friends](docs/screenshots/friends.png) |
+
+![Achievements](docs/screenshots/badges.png)
+
 ## Tech stack
 
 | Layer | Tools |
