@@ -24,6 +24,8 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 - **Weekly and monthly leaderboards** in addition to all-time rankings
 - **Code typing in 4 languages:** Python, JavaScript, SQL and HTML, each with its own leaderboard
 - **Installable PWA** with offline support
+- **Friends:** send and accept friend requests, plus a friends-only leaderboard
+- **Multiplayer race:** create a room, invite up to 3 friends and race on the same text with live progress bars (WebSockets)
 
 ## Screenshots
 
@@ -47,6 +49,7 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 | CI | GitHub Actions (pytest and a Docker build with a health check on every push) |
 | Containers | Docker, Docker Compose (app + PostgreSQL) |
 | Deploy | Render (app), Neon (database) |
+| Real-time | WebSockets (multiplayer race rooms) |
 
 ## Run locally
 
@@ -88,10 +91,15 @@ Open http://127.0.0.1:8000
 | GET | `/api/me` | Current user |
 | POST | `/api/results` | Save a test result (auth) |
 | GET | `/api/profile` | Stats, history, activity (auth) |
-| GET | `/api/leaderboard` | Top typists by mode, option and period (`all`, `month`, `week`) |
+| GET | `/api/leaderboard` | Top typists by mode, option, period (`all`, `month`, `week`) and scope (`global`, `friends`) |
 | PATCH | `/api/me` | Update display name (auth) |
 | POST | `/api/change-password` | Change password (auth) |
 | POST | `/api/delete-account` | Delete account and results (auth) |
+| POST | `/api/friends/request` | Send a friend request by email (auth) |
+| GET | `/api/friends` | Friends, incoming and outgoing requests (auth) |
+| POST | `/api/friends/{id}/accept` | Accept a request (auth) |
+| DELETE | `/api/friends/{id}` | Remove a friend or decline a request (auth) |
+| WS | `/ws/race` | Multiplayer race rooms |
 
 Interactive docs are available at `/docs`.
 
@@ -103,6 +111,15 @@ Tests run automatically on every push through GitHub Actions.
 pip install -r requirements-dev.txt
 pytest
 ```
+
+## Design notes
+
+- **Server-authoritative race:** the server owns the room state, picks the text, clamps reported progress to a believable speed and calculates WPM and placings itself.
+- **No user enumeration:** the friend-request endpoint gives the same response whether or not an email is registered, and it is rate limited.
+- **Badges are derived data:** achievements are computed from saved results on each request, so there is no extra table to keep in sync.
+- **WebSocket auth:** the JWT is sent in the first message instead of the URL, so it never lands in server logs.
+- **Known limits:** rate limiter and race rooms live in memory (single instance). Scaling out would need Redis.
+
 
 ## Author
 
