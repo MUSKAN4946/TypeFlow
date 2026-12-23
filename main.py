@@ -11,7 +11,10 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, create_engine, delete, func, select
+from sqlalchemy import (
+    DateTime, Float, ForeignKey, Integer, String, UniqueConstraint,
+    create_engine, delete, func, or_, select,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DEV_KEY = "dev-only-secret-key-change-me-in-production-0123456789"
@@ -67,6 +70,23 @@ class Result(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), index=True
     )
+
+
+
+class Friendship(Base):
+    __tablename__ = "friendships"
+    __table_args__ = (UniqueConstraint("requester_id", "addressee_id", name="uq_friend_pair"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    requester_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    addressee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending / accepted
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+
+
 
 
 Base.metadata.create_all(engine)
@@ -171,6 +191,10 @@ class PasswordConfirm(BaseModel):
     password: str = Field(min_length=1, max_length=64)
 
 
+class FriendRequestIn(BaseModel):
+    email: EmailStr
+
+
 # ---------- Security helpers ----------
 def pw_bytes(p: str) -> bytes:
     return p.encode()[:72]  # bcrypt ki limit 72 bytes hai
@@ -222,6 +246,29 @@ def require_password(user: User, password: str) -> bool:
     return True
 
 
+def optional_user(
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """Like current_user, but returns None instead of failing when not logged in."""
+    if not creds:
+        return None
+    try:
+        return current_user(creds, db)
+    except HTTPException:
+        return None
+
+
+def friend_ids(db: Session, user_id: int) -> list:
+    rows = db.scalars(
+        select(Friendship).where(
+            Friendship.status == "accepted",
+            or_(Friendship.requester_id == user_id, Friendship.addressee_id == user_id),
+        )
+    ).all()
+    return [f.addressee_id if f.requester_id == user_id else f.requester_id for f in rows]
+
+
 
 
 # ---------- App ----------
@@ -271,6 +318,12 @@ def leaderboard_page():
 @app.get("/settings")
 def settings_page():
     return FileResponse("static/settings.html")
+
+
+
+@app.get("/friends")
+def friends_page():
+    return FileResponse("static/friends.html")
 
 
 
@@ -378,16 +431,14 @@ def delete_account(
     if not require_password(user, data.password):
         raise HTTPException(400, "Password is incorrect")
     db.execute(delete(Result).where(Result.user_id == user.id))
+    db.execute(
+        delete(Friendship).where(
+            or_(Friendship.requester_id == user.id, Friendship.addressee_id == user.id)
+        )
+    )
     db.delete(user)
     db.commit()
     return {"deleted": True}
-
-
-
-
-
-
-
 
 
 @app.post("/api/results", status_code=201)
@@ -521,6 +572,8 @@ def leaderboard(
     mode: Literal["sprint", "goal", "paragraph", "code", "daily"] = "sprint",
     option: str = "30",
     period: Literal["all", "week", "month"] = "all",
+    scope: Literal["global", "friends"] = "global",
+    viewer: Optional[User] = Depends(optional_user),
     db: Session = Depends(get_db),
 ):
     if mode == "daily":
@@ -540,9 +593,12 @@ def leaderboard(
     )
     if period != "all":
         days = 7 if period == "week" else 30
-        # created_at is stored as naive UTC, so compare with a naive UTC cutoff
         cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
         query = query.where(Result.created_at >= cutoff)
+    if scope == "friends":
+        if not viewer:
+            raise HTTPException(401, "Log in to see your friends leaderboard")
+        query = query.where(User.id.in_(friend_ids(db, viewer.id) + [viewer.id]))
 
     rows = db.execute(
         query.group_by(User.id, User.name)
@@ -554,3 +610,96 @@ def leaderboard(
          "accuracy": round(r.acc or 0), "tests": r.tests}
         for i, r in enumerate(rows)
     ]
+
+
+
+
+# ---------- Friends ----------
+@app.post("/api/friends/request")
+def friend_request(
+    data: FriendRequestIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    limiter.ensure(f"friendreq:{user.id}", 10, 3600)
+    limiter.hit(f"friendreq:{user.id}")
+    # Same answer whether or not the email exists, so nobody can probe who is registered.
+    reply = {"sent": True, "message": "If that email belongs to a TypeFlow account, a request has been sent."}
+
+    target = db.scalar(select(User).where(User.email == data.email.lower()))
+    if not target or target.id == user.id:
+        return reply
+
+    existing = db.scalar(
+        select(Friendship).where(
+            or_(
+                (Friendship.requester_id == user.id) & (Friendship.addressee_id == target.id),
+                (Friendship.requester_id == target.id) & (Friendship.addressee_id == user.id),
+            )
+        )
+    )
+    if existing:
+        # They already asked me: sending a request back means "yes".
+        if existing.status == "pending" and existing.addressee_id == user.id:
+            existing.status = "accepted"
+            db.commit()
+        return reply
+
+    db.add(Friendship(requester_id=user.id, addressee_id=target.id))
+    db.commit()
+    return reply
+
+
+@app.get("/api/friends")
+def list_friends(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(Friendship).where(
+            or_(Friendship.requester_id == user.id, Friendship.addressee_id == user.id)
+        )
+    ).all()
+    other = {f.addressee_id if f.requester_id == user.id else f.requester_id for f in rows}
+    names = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(other)))}
+
+    out = {"friends": [], "incoming": [], "outgoing": []}
+    for f in rows:
+        mine = f.requester_id == user.id
+        uid = f.addressee_id if mine else f.requester_id
+        item = {"id": f.id, "user_id": uid, "name": names.get(uid, "Unknown")}
+        if f.status == "accepted":
+            out["friends"].append(item)
+        elif mine:
+            out["outgoing"].append(item)
+        else:
+            out["incoming"].append(item)
+    for key in out:
+        out[key].sort(key=lambda i: i["name"].lower())
+    return out
+
+
+@app.post("/api/friends/{friendship_id}/accept")
+def accept_friend(
+    friendship_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    f = db.get(Friendship, friendship_id)
+    # only the person who received the request can accept it
+    if not f or f.addressee_id != user.id or f.status != "pending":
+        raise HTTPException(404, "Request not found")
+    f.status = "accepted"
+    db.commit()
+    return {"accepted": True}
+
+
+@app.delete("/api/friends/{friendship_id}")
+def remove_friend(
+    friendship_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    f = db.get(Friendship, friendship_id)
+    if not f or user.id not in (f.requester_id, f.addressee_id):
+        raise HTTPException(404, "Not found")
+    db.delete(f)
+    db.commit()
+    return {"removed": True}

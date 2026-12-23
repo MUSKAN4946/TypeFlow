@@ -37,7 +37,7 @@ def test_health():
 
 
 def test_pages_and_pwa_files_load():
-    for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings",
+    for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings", "/friends",
                  "/offline", "/sw.js", "/manifest.webmanifest"]:
         assert client.get(path).status_code == 200, path
 
@@ -217,3 +217,50 @@ def test_code_languages_and_polyglot_badge():
     assert {"pythonista", "polyglot"} <= earned
     board = client.get("/api/leaderboard", params={"mode": "code", "option": "js-short"}).json()
     assert any(row["wpm"] == 40 for row in board)
+
+
+
+def test_friend_flow_and_friends_leaderboard():
+    email_a, tok_a = new_user()
+    email_b, tok_b = new_user()
+    _, tok_c = new_user()
+    body = {"mode": "sprint", "option": "60", "raw": 90, "accuracy": 97, "consistency": 80, "duration": 60}
+    client.post("/api/results", json={**body, "wpm": 61}, headers=auth(tok_a))
+    client.post("/api/results", json={**body, "wpm": 62}, headers=auth(tok_b))
+    client.post("/api/results", json={**body, "wpm": 63}, headers=auth(tok_c))
+
+    r = client.post("/api/friends/request", json={"email": email_b}, headers=auth(tok_a))
+    assert r.status_code == 200
+    mine = client.get("/api/friends", headers=auth(tok_a)).json()
+    assert len(mine["outgoing"]) == 1 and mine["friends"] == []
+
+    incoming = client.get("/api/friends", headers=auth(tok_b)).json()["incoming"]
+    assert len(incoming) == 1
+    fid = incoming[0]["id"]
+    # the sender cannot accept their own request
+    assert client.post(f"/api/friends/{fid}/accept", headers=auth(tok_a)).status_code == 404
+    assert client.post(f"/api/friends/{fid}/accept", headers=auth(tok_b)).status_code == 200
+    assert len(client.get("/api/friends", headers=auth(tok_a)).json()["friends"]) == 1
+
+    params = {"mode": "sprint", "option": "60", "scope": "friends"}
+    board = client.get("/api/leaderboard", params=params, headers=auth(tok_a)).json()
+    wpms = [row["wpm"] for row in board]
+    assert 61 in wpms and 62 in wpms and 63 not in wpms
+
+    assert client.get("/api/leaderboard", params=params).status_code == 401   # needs login
+
+    assert client.delete(f"/api/friends/{fid}", headers=auth(tok_a)).status_code == 200
+    assert client.get("/api/friends", headers=auth(tok_a)).json()["friends"] == []
+
+
+def test_unknown_email_is_silent_and_delete_account_cleans_friendships():
+    _, tok_a = new_user()
+    email_b, tok_b = new_user()
+    unknown = client.post("/api/friends/request", json={"email": "nobody@testmail.com"}, headers=auth(tok_a))
+    assert unknown.status_code == 200      # same answer as a real email
+    assert client.get("/api/friends", headers=auth(tok_a)).json()["outgoing"] == []
+
+    client.post("/api/friends/request", json={"email": email_b}, headers=auth(tok_a))
+    done = client.post("/api/delete-account", json={"password": "Passw0rd!x"}, headers=auth(tok_a))
+    assert done.status_code == 200
+    assert client.get("/api/friends", headers=auth(tok_b)).json()["incoming"] == []
