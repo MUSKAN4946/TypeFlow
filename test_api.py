@@ -1,3 +1,4 @@
+from starlette.websockets import WebSocketDisconnect
 import os
 import pytest
 from datetime import datetime, timedelta, timezone
@@ -40,6 +41,7 @@ def test_pages_and_pwa_files_load():
     for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings", "/friends",
                  "/offline", "/sw.js", "/manifest.webmanifest"]:
         assert client.get(path).status_code == 200, path
+    
 
 
 def test_signup_login_and_me():
@@ -264,3 +266,59 @@ def test_unknown_email_is_silent_and_delete_account_cleans_friendships():
     done = client.post("/api/delete-account", json={"password": "Passw0rd!x"}, headers=auth(tok_a))
     assert done.status_code == 200
     assert client.get("/api/friends", headers=auth(tok_b)).json()["incoming"] == []
+
+
+def test_race_rejects_bad_token():
+    with TestClient(main.app) as tc:
+        with tc.websocket_connect("/ws/race") as ws:
+            ws.send_json({"type": "auth", "token": "not-a-token"})
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+
+
+def test_race_two_players_full_flow(monkeypatch):
+    monkeypatch.setattr(main, "COUNTDOWN_STEP", 0.01)
+    monkeypatch.setattr(main, "RACE_TEXTS", ["the quick brown fox jumps over the lazy dog"])
+    _, tok_a = new_user()
+    _, tok_b = new_user()
+
+    def until(ws, pred):
+        for _ in range(100):
+            m = ws.receive_json()
+            if pred(m):
+                return m
+        raise AssertionError("expected message never arrived")
+
+    # one TestClient as a context manager = one shared event loop for both sockets
+    with TestClient(main.app) as tc:
+        with tc.websocket_connect("/ws/race") as a, tc.websocket_connect("/ws/race") as b:
+            a.send_json({"type": "auth", "token": tok_a})
+            until(a, lambda m: m["type"] == "hello")
+            b.send_json({"type": "auth", "token": tok_b})
+            until(b, lambda m: m["type"] == "hello")
+
+            a.send_json({"type": "create"})
+            code = until(a, lambda m: m["type"] == "room")["code"]
+
+            a.send_json({"type": "start"})          # alone in the room: not allowed
+            until(a, lambda m: m["type"] == "error")
+
+            b.send_json({"type": "join", "code": code})
+            until(a, lambda m: m["type"] == "room" and len(m["players"]) == 2)
+
+            a.send_json({"type": "start"})
+            racing = until(a, lambda m: m["type"] == "room" and m["state"] == "racing")
+            n = len(racing["text"])
+
+            # an impossible jump to the end is clamped by the anti-cheat speed cap
+            b.send_json({"type": "progress", "pos": 99999})
+            snap = until(b, lambda m: m["type"] == "room" and m["state"] == "racing"
+                         and any(p["pos"] > 0 for p in m["players"]))
+            assert all(p["pos"] < n for p in snap["players"])
+
+            monkeypatch.setattr(main, "MAX_RATE_CPS", 10000)   # now allow the finish
+            a.send_json({"type": "progress", "pos": n})
+            b.send_json({"type": "progress", "pos": n})
+            done = until(a, lambda m: m["type"] == "room" and m["state"] == "done")
+            assert sorted(p["place"] for p in done["players"]) == [1, 2]
+            assert all(p["wpm"] > 0 for p in done["players"])

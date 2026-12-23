@@ -1,12 +1,15 @@
+import asyncio
+import json
 import os
+import random
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
-
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -325,6 +328,10 @@ def settings_page():
 def friends_page():
     return FileResponse("static/friends.html")
 
+
+@app.get("/race")
+def race_page():
+    return FileResponse("static/race.html")
 
 
 
@@ -703,3 +710,282 @@ def remove_friend(
     db.delete(f)
     db.commit()
     return {"removed": True}
+
+
+
+# ---------- Multiplayer race (WebSocket) ----------
+MAX_PLAYERS = 4
+MAX_ROOMS = 200
+RACE_SECONDS = 120      # a race ends after 2 minutes even if someone has not finished
+COUNTDOWN_STEP = 1.0    # seconds between 3, 2, 1 (tests make this tiny)
+MAX_RATE_CPS = 25       # fastest believable speed: 25 chars/second is about 300 WPM
+
+RACE_TEXTS = [
+    "The best way to get better at typing is to practice a little every day. Keep your eyes on the screen, stay relaxed and let your fingers find the rhythm.",
+    "Good code is easy to read. Choose clear names, keep functions small and write a test before you ship, because the next person to read it will probably be you.",
+    "Every great project starts with a small first step. Open your editor, write one line, commit it and come back tomorrow to make it a little bit better.",
+    "A fast typist does not rush. They stay calm, hit each key with care and trust that accuracy comes first and speed follows naturally after enough practice.",
+    "Python is simple to read and powerful to use. From small scripts to large web apps, it helps you turn an idea into working software surprisingly quickly.",
+    "Bugs are not failures, they are clues. Read the error message slowly, change one thing at a time and celebrate when the tests finally turn green again.",
+]
+
+rooms: dict = {}    # room code -> Room
+active: dict = {}   # user id -> Player (one live connection per user)
+
+
+class Player:
+    def __init__(self, uid: int, name: str, ws: WebSocket):
+        self.id = uid
+        self.name = name
+        self.ws = ws
+        self.room = None
+        self.reset()
+
+    def reset(self):
+        self.pos = 0              # characters typed correctly so far
+        self.finished_at = None
+        self.place = 0
+        self.wpm = 0
+
+
+class Room:
+    def __init__(self, code: str, host: Player):
+        self.code = code
+        self.host_id = host.id
+        self.players = {host.id: host}
+        self.state = "lobby"      # lobby -> countdown -> racing -> done
+        self.count = 0
+        self.text = ""
+        self.started_at = 0.0
+        self.task = None
+
+
+def snapshot(room: Room) -> dict:
+    return {
+        "type": "room",
+        "code": room.code,
+        "state": room.state,
+        "host_id": room.host_id,
+        "count": room.count,
+        "text": room.text if room.state in ("racing", "done") else "",
+        "total": len(room.text),
+        "players": [
+            {"id": p.id, "name": p.name, "pos": p.pos,
+             "finished": p.finished_at is not None, "place": p.place, "wpm": p.wpm}
+            for p in room.players.values()
+        ],
+    }
+
+
+async def safe_send(ws: WebSocket, payload: dict) -> None:
+    try:
+        await ws.send_json(payload)
+    except Exception:
+        pass  # a dead connection is cleaned up by its own handler
+
+
+async def safe_close(ws: WebSocket, code: int = 1000) -> None:
+    try:
+        await ws.close(code=code)
+    except Exception:
+        pass
+
+
+async def broadcast(room: Room) -> None:
+    payload = snapshot(room)
+    for p in list(room.players.values()):
+        await safe_send(p.ws, payload)
+
+
+def new_room_code() -> str:
+    while True:
+        code = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ", k=4))
+        if code not in rooms:
+            return code
+
+
+async def finish_room(room: Room) -> None:
+    room.state = "done"
+    await broadcast(room)
+
+
+async def check_all_done(room: Room) -> None:
+    if room.state == "racing" and room.players and all(
+        p.finished_at is not None for p in room.players.values()
+    ):
+        await finish_room(room)
+
+
+async def run_race(room: Room) -> None:
+    try:
+        for c in (3, 2, 1):
+            room.count = c
+            await broadcast(room)
+            await asyncio.sleep(COUNTDOWN_STEP)
+        room.count = 0
+        room.text = random.choice(RACE_TEXTS)
+        room.started_at = time.monotonic()
+        room.state = "racing"
+        await broadcast(room)
+        while room.state == "racing" and time.monotonic() - room.started_at < RACE_SECONDS:
+            await asyncio.sleep(0.5)
+        if room.state == "racing":
+            await finish_room(room)
+    except asyncio.CancelledError:
+        pass
+
+
+async def leave_room(p: Player) -> None:
+    room = p.room
+    p.room = None
+    if not room or room.players.get(p.id) is not p:
+        return
+    del room.players[p.id]
+    if not room.players:
+        if room.task:
+            room.task.cancel()
+        rooms.pop(room.code, None)
+        return
+    if room.host_id == p.id:
+        room.host_id = next(iter(room.players))
+    await broadcast(room)
+    await check_all_done(room)
+
+
+async def handle_race_message(p: Player, msg: dict) -> None:
+    kind = msg.get("type")
+    room = p.room
+
+    if kind == "create":
+        if len(rooms) >= MAX_ROOMS:
+            await safe_send(p.ws, {"type": "error", "message": "Server is busy. Please try again later."})
+            return
+        if room:
+            await leave_room(p)
+        room = Room(new_room_code(), p)
+        p.room = room
+        p.reset()
+        rooms[room.code] = room
+        await broadcast(room)
+
+    elif kind == "join":
+        code = str(msg.get("code", "")).strip().upper()[:4]
+        target = rooms.get(code)
+        if not target or target.state != "lobby":
+            await safe_send(p.ws, {"type": "error", "message": "Room not found, or the race has already started."})
+        elif target is room:
+            await broadcast(room)
+        elif len(target.players) >= MAX_PLAYERS:
+            await safe_send(p.ws, {"type": "error", "message": "This room is full."})
+        else:
+            if room:
+                await leave_room(p)
+            target.players[p.id] = p
+            p.room = target
+            p.reset()
+            await broadcast(target)
+
+    elif kind == "start":
+        if not room or room.host_id != p.id or room.state != "lobby":
+            return
+        if len(room.players) < 2:
+            await safe_send(p.ws, {"type": "error", "message": "You need at least 2 players to start a race."})
+            return
+        room.state = "countdown"
+        for pl in room.players.values():
+            pl.reset()
+        room.task = asyncio.create_task(run_race(room))
+
+    elif kind == "progress":
+        if not room or room.state != "racing" or p.finished_at is not None:
+            return
+        try:
+            pos = int(msg.get("pos", 0))
+        except (TypeError, ValueError, OverflowError):
+            return
+        now = time.monotonic()
+        limit = int((now - room.started_at) * MAX_RATE_CPS) + 5   # anti-cheat speed cap
+        p.pos = max(0, min(pos, len(room.text), limit))
+        if p.pos >= len(room.text):
+            p.finished_at = now
+            minutes = max(now - room.started_at, 0.5) / 60
+            p.wpm = round(len(room.text) / 5 / minutes)
+            p.place = sum(1 for q in room.players.values() if q.finished_at is not None)
+        await broadcast(room)
+        if p.finished_at is not None:
+            await check_all_done(room)
+
+    elif kind == "again":
+        if room and room.host_id == p.id and room.state == "done":
+            room.state = "lobby"
+            room.text = ""
+            for pl in room.players.values():
+                pl.reset()
+            await broadcast(room)
+
+
+async def ws_authenticate(ws: WebSocket):
+    """The token is sent in the first message, not in the URL, so it never lands in logs."""
+    found = None
+    try:
+        raw = await asyncio.wait_for(ws.receive_text(), 10)
+        token = json.loads(raw)["token"]
+        data = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+        def load():
+            with SessionLocal() as db:
+                u = db.get(User, int(data["sub"]))
+                return (u.id, u.name) if u else None
+
+        found = await run_in_threadpool(load)
+    except Exception:
+        found = None
+    if not found:
+        await safe_close(ws, 1008)
+    return found
+
+
+@app.websocket("/ws/race")
+async def race_ws(ws: WebSocket):
+    await ws.accept()
+    ip = ws.client.host if ws.client else "unknown"
+    try:
+        limiter.ensure(f"ws:{ip}", 30, 60)
+    except HTTPException:
+        await safe_close(ws, 1008)
+        return
+    limiter.hit(f"ws:{ip}")
+
+    found = await ws_authenticate(ws)
+    if not found:
+        return
+    player = Player(found[0], found[1], ws)
+    old = active.get(player.id)
+    active[player.id] = player
+    if old:
+        await safe_close(old.ws, 4000)   # one live connection per user
+    await safe_send(ws, {"type": "hello", "id": player.id, "name": player.name})
+
+    try:
+        while True:
+            raw = await ws.receive_text()
+            try:
+                limiter.ensure(f"wsmsg:{player.id}", 200, 10)
+            except HTTPException:
+                await safe_close(ws, 1008)
+                break
+            limiter.hit(f"wsmsg:{player.id}")
+            if len(raw) > 300:
+                continue
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(msg, dict):
+                await handle_race_message(player, msg)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        await leave_room(player)
+        if active.get(player.id) is player:
+            del active[player.id]
