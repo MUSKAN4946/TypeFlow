@@ -270,6 +270,7 @@ function countUp(el, to, suffix = "") {
 function finish() {
   if (finished) return;
   finished = true; clearInterval(timer);
+  TF.sound.play("done");
   let el = (performance.now() - startTime) / 1000;
   if (cfg.mode === "sprint") el = cfg.sprint;
   if (el - sampleT > 0.2) addSample(el);
@@ -432,8 +433,12 @@ function typeChar(ch) {
   if (!started) startTest();
   keystrokes++;
   const target = words[wordIdx], len = typed[wordIdx].length;
-  if (len < target.length && ch === target[len]) correctKeys++;
-  else { errors++; if (len < target.length) miss[target[len]] = (miss[target[len]] || 0) + 1; }
+  if (len < target.length && ch === target[len]) { correctKeys++; TF.sound.play("key"); }
+  else {
+    errors++;
+    if (len < target.length) miss[target[len]] = (miss[target[len]] || 0) + 1;
+    TF.sound.play("error");
+  }
   if (len < target.length + 10) typed[wordIdx] += ch;
   paintWord(wordIdx); bump();
   if (isFixed() && wordIdx === words.length - 1 && typed[wordIdx].length >= target.length) finish();
@@ -443,6 +448,7 @@ function typeSpace() {
   if (finished || !started || typed[wordIdx] === "") return;
   if (isFixed() && wordIdx === words.length - 1) { finish(); return; }
   keystrokes++; correctKeys++;
+  TF.sound.play("space");
   wordsEl.children[wordIdx].classList.toggle("error", typed[wordIdx] !== words[wordIdx]);
   wordIdx++;
   if (cfg.mode === "sprint" && words.length - wordIdx < 40)
@@ -452,6 +458,7 @@ function typeSpace() {
 
 function typeBackspace() {
   if (finished || !started) return;
+  TF.sound.play("back");
   if (typed[wordIdx] === "") {
     if (wordIdx === 0 || typed[wordIdx - 1] === words[wordIdx - 1]) return;
     wordIdx--; wordsEl.children[wordIdx].classList.remove("error");
@@ -529,6 +536,20 @@ $("t-num").addEventListener("click", () => { cfg.nums = !cfg.nums; saveCfg(); re
 $("restart").addEventListener("click", () => init());
 $("next").addEventListener("click", () => init());
 $("repeat").addEventListener("click", () => init(true));
+
+
+
+/* ---------- sound panel ---------- */
+const sndPop = $("snd-pop");
+sndPop.appendChild(TF.sound.panel());
+$("snd-btn").addEventListener("click", e => { e.stopPropagation(); sndPop.classList.toggle("hidden"); });
+document.addEventListener("click", e => { if (!e.target.closest(".snd-wrap")) sndPop.classList.add("hidden"); });
+function paintSnd() {
+  $("snd-btn").innerHTML = '<i class="fa-solid ' + (TF.sound.prefs.on ? "fa-volume-high" : "fa-volume-xmark") + '"></i>';
+}
+window.addEventListener("tf-sound", paintSnd);
+paintSnd();
+
 
 /* ---------- start ---------- */
 renderConfig();

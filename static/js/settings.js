@@ -104,3 +104,5 @@ $("f-del").addEventListener("submit", async e => {
     checkDel();
   }
 });
+
+$("snd-settings").appendChild(TF.sound.panel());

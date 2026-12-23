@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
   <link rel="stylesheet" href="/static/css/practice.css">
   <script src="/static/js/common.js"></script>
+  <link rel="stylesheet" href="/static/css/sound.css">
+  <script src="/static/js/sound.js"></script>
 </head>
 <body>
 <div class="orb a"></div><div class="orb b"></div>
@@ -36,6 +38,10 @@
     <div class="chips" id="toggles">
       <button class="chip" id="t-punct">Punctuation</button>
       <button class="chip" id="t-num">Numbers</button>
+    </div>
+        <div class="snd-wrap">
+      <button class="icon-btn" id="snd-btn" aria-label="Sound settings" title="Sound settings"><i class="fa-solid fa-volume-high"></i></button>
+      <div class="snd-pop hidden" id="snd-pop"></div>
     </div>
   </section>
 
