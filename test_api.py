@@ -275,50 +275,77 @@ def test_race_rejects_bad_token():
             with pytest.raises(WebSocketDisconnect):
                 ws.receive_json()
 
+def _until(ws, pred):
+    for _ in range(100):
+        m = ws.receive_json()
+        if pred(m):
+            return m
+    raise AssertionError("expected message never arrived")
+
+
+def _start_race(tc, tok_a, tok_b, a, b):
+    """Auth both players, create a room, join it and start. Returns the racing snapshot."""
+    a.send_json({"type": "auth", "token": tok_a})
+    _until(a, lambda m: m["type"] == "hello")
+    b.send_json({"type": "auth", "token": tok_b})
+    _until(b, lambda m: m["type"] == "hello")
+
+    a.send_json({"type": "create"})
+    code = _until(a, lambda m: m["type"] == "room")["code"]
+
+    a.send_json({"type": "start"})          # alone in the room: not allowed
+    _until(a, lambda m: m["type"] == "error")
+
+    b.send_json({"type": "join", "code": code})
+    _until(a, lambda m: m["type"] == "room" and len(m["players"]) == 2)
+
+    a.send_json({"type": "start"})
+    return _until(a, lambda m: m["type"] == "room" and m["state"] == "racing")
+
 
 def test_race_two_players_full_flow(monkeypatch):
     monkeypatch.setattr(main, "COUNTDOWN_STEP", 0.01)
+    monkeypatch.setattr(main, "RACE_SECONDS", 6)            # a stuck test fails fast
+    monkeypatch.setattr(main, "MAX_RATE_CPS", 100000)       # no speed cap in this test
     monkeypatch.setattr(main, "RACE_TEXTS", ["the quick brown fox jumps over the lazy dog"])
     _, tok_a = new_user()
     _, tok_b = new_user()
 
-    def until(ws, pred):
-        for _ in range(100):
-            m = ws.receive_json()
-            if pred(m):
-                return m
-        raise AssertionError("expected message never arrived")
-
-    # one TestClient as a context manager = one shared event loop for both sockets
     with TestClient(main.app) as tc:
         with tc.websocket_connect("/ws/race") as a, tc.websocket_connect("/ws/race") as b:
-            a.send_json({"type": "auth", "token": tok_a})
-            until(a, lambda m: m["type"] == "hello")
-            b.send_json({"type": "auth", "token": tok_b})
-            until(b, lambda m: m["type"] == "hello")
-
-            a.send_json({"type": "create"})
-            code = until(a, lambda m: m["type"] == "room")["code"]
-
-            a.send_json({"type": "start"})          # alone in the room: not allowed
-            until(a, lambda m: m["type"] == "error")
-
-            b.send_json({"type": "join", "code": code})
-            until(a, lambda m: m["type"] == "room" and len(m["players"]) == 2)
-
-            a.send_json({"type": "start"})
-            racing = until(a, lambda m: m["type"] == "room" and m["state"] == "racing")
+            racing = _start_race(tc, tok_a, tok_b, a, b)
             n = len(racing["text"])
+            assert n > 0
 
-            # an impossible jump to the end is clamped by the anti-cheat speed cap
-            b.send_json({"type": "progress", "pos": 99999})
-            snap = until(b, lambda m: m["type"] == "room" and m["state"] == "racing"
-                         and any(p["pos"] > 0 for p in m["players"]))
-            assert all(p["pos"] < n for p in snap["players"])
-
-            monkeypatch.setattr(main, "MAX_RATE_CPS", 10000)   # now allow the finish
             a.send_json({"type": "progress", "pos": n})
+            _until(a, lambda m: m["type"] == "room" and any(p["finished"] for p in m["players"]))
             b.send_json({"type": "progress", "pos": n})
-            done = until(a, lambda m: m["type"] == "room" and m["state"] == "done")
+            done = _until(a, lambda m: m["type"] == "room" and m["state"] == "done")
+
             assert sorted(p["place"] for p in done["players"]) == [1, 2]
             assert all(p["wpm"] > 0 for p in done["players"])
+
+
+def test_race_speed_cap_blocks_impossible_progress(monkeypatch):
+    monkeypatch.setattr(main, "COUNTDOWN_STEP", 0.01)
+    monkeypatch.setattr(main, "RACE_SECONDS", 6)
+    monkeypatch.setattr(main, "RACE_TEXTS", ["the quick brown fox jumps over the lazy dog"])
+    _, tok_a = new_user()
+    _, tok_b = new_user()
+
+    with TestClient(main.app) as tc:
+        with tc.websocket_connect("/ws/race") as a, tc.websocket_connect("/ws/race") as b:
+            racing = _start_race(tc, tok_a, tok_b, a, b)
+            n = len(racing["text"])
+
+            # jumping straight to the end right after the start is clamped by the speed cap
+            b.send_json({"type": "progress", "pos": 99999})
+            snap = _until(b, lambda m: m["type"] == "room" and m["state"] == "racing"
+                          and any(p["pos"] > 0 for p in m["players"]))
+            assert all(p["pos"] < n for p in snap["players"])
+            assert not any(p["finished"] for p in snap["players"])
+
+
+def test_sound_assets_are_served():
+    assert client.get("/static/js/sound.js").status_code == 200
+    assert client.get("/static/css/sound.css").status_code == 200
