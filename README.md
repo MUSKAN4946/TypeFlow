@@ -19,6 +19,7 @@ A fast, modern typing speed test with live WPM tracking, Python code practice, d
 - **Leaderboard:** top typists per mode with a podium view
 - **Dark / Light theme** and fully responsive UI
 - **Account settings:** change display name, change password and permanently delete your account
+- **Typing sounds:** four synthesized sound styles (Web Audio API, no audio files), volume control and a separate wrong-key sound
 - **Security:** rate limiting on login, signup and password checks, security headers, and a production secret-key check
 - **Achievements:** 14 badges (speed, streaks, test counts, daily challenges, code languages) with progress bars
 - **Weekly and monthly leaderboards** in addition to all-time rankings

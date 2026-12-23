@@ -1,4 +1,4 @@
-const CACHE = "typeflow-v4";   // naya version chahiye to v2, v3 kar dena
+const CACHE = "typeflow-v5";   // naya version chahiye to v2, v3 kar dena
 
 const SHELL = [
   "/", "/practice", "/leaderboard", "/auth", "/profile", "/offline",  "/friends", "/settings",  "/race", "/static/css/race.css", "/static/js/race.js",
@@ -7,7 +7,8 @@ const SHELL = [
   "/static/css/profile.css", "/static/css/leaderboard.css",
   "/static/js/common.js", "/static/js/practice.js", "/static/js/auth.js",
   "/static/js/profile.js", "/static/js/leaderboard.js",
-  "/static/icons/icon-192.png", "/static/icons/icon-512.png"
+  "/static/icons/icon-192.png", "/static/icons/icon-512.png",
+  "/static/js/sound.js", "/static/css/sound.css",
 ];
 
 self.addEventListener("install", e => {
