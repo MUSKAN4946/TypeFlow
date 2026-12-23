@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Friends · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
+  <link rel="stylesheet" href="/static/css/auth.css">
+  <link rel="stylesheet" href="/static/css/friends.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard">Leaderboard</a><a href="/friends" class="on">Friends</a><a href="/profile">Profile</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <main class="f-wrap">
+    <h1 class="f-title"><span class="grad">Friends</span></h1>
+
+    <section class="glass f-card">
+      <h3>Add a friend</h3>
+      <p class="muted small">Enter the email your friend used to sign up. They will get a request they can accept.</p>
+      <form id="f-add" class="add-row" novalidate>
+        <div class="input"><i class="fa-solid fa-envelope lead"></i><input id="f-email" type="email" placeholder="friend@example.com" autocomplete="off"></div>
+        <button class="btn primary" type="submit" id="b-add">Send request</button>
+      </form>
+      <div class="msg" id="m-add"></div>
+    </section>
+
+    <section class="glass f-card">
+      <h3>Requests for you <span class="count" id="c-in">0</span></h3>
+      <div id="incoming"></div>
+    </section>
+
+    <section class="glass f-card">
+      <h3>Your friends <span class="count" id="c-fr">0</span></h3>
+      <div id="friends"></div>
+      <div class="f-foot"><a href="/leaderboard" class="btn ghost sm"><i class="fa-solid fa-trophy"></i> See friends leaderboard</a></div>
+    </section>
+
+    <section class="glass f-card">
+      <h3>Sent requests <span class="count" id="c-out">0</span></h3>
+      <div id="outgoing"></div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/friends.js"></script>
+</body>
+</html>

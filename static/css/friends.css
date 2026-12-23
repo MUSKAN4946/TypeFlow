@@ -1,0 +1,22 @@
+.f-wrap { max-width:680px; margin:0 auto; padding-bottom:30px; }
+.f-title { font-size:2.2rem; margin:10px 0 22px; text-align:center; }
+.f-card { padding:24px 26px; margin-bottom:16px; }
+.f-card h3 { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin-bottom:8px; }
+.f-card > p { margin-bottom:14px; }
+.small { font-size:.85rem; }
+.count { font-family:'JetBrains Mono',monospace; font-size:.8rem; padding:2px 10px; border-radius:99px; background:var(--glass); border:1px solid var(--line); color:var(--muted); }
+
+.add-row { display:flex; gap:10px; flex-wrap:wrap; }
+.add-row .input { flex:1; min-width:220px; }
+
+.frow { display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); }
+.frow:last-child { border-bottom:none; }
+.fname { flex:1; font-weight:500; word-break:break-word; }
+.fact { display:flex; gap:8px; }
+.empty-line { color:var(--muted); font-size:.92rem; padding:6px 0; }
+.f-foot { margin-top:14px; }
+
+.msg { display:none; margin:12px 0 0; padding:10px 14px; border-radius:12px; font-size:.9rem; }
+.msg.show { display:block; }
+.msg.ok { color:var(--good); background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.3); }
+.msg.err { color:var(--bad); background:rgba(251,75,106,.1); border:1px solid rgba(251,75,106,.3); }

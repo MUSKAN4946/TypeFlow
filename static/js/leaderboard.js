@@ -7,6 +7,7 @@ const PERIODS = [["all", "All time"], ["month", "Last 30 days"], ["week", "Last 
 const SUBS = { all: "Top typists by best WPM", month: "Best WPM in the last 30 days", week: "Best WPM in the last 7 days" };
 
 let mode = "sprint", option = "30", lang = "python", period = "all";
+let scope = "global";
 if (location.hash === "#daily") { mode = "daily"; option = "today"; }
 
 function el(tag, cls, text) {
@@ -52,6 +53,15 @@ function renderTabs() {
     p.appendChild(b);
   });
 
+  const sc = $("scopes"); sc.replaceChildren();
+  sc.classList.toggle("hidden", !TF.token());
+  [["global", "Everyone"], ["friends", "Friends"]].forEach(([k, label]) => {
+    const b = el("button", "pbtn" + (k === scope ? " active" : ""), label);
+    b.onclick = () => { scope = k; renderTabs(); load(); };
+    sc.appendChild(b);
+  });
+
+
   $("play").href = mode === "daily" ? "/practice#daily" : "/practice";
   $("play").lastChild.textContent = mode === "daily" ? " Play today's challenge" : " Play this mode";
   $("lb-sub").textContent = mode === "daily"
@@ -63,7 +73,11 @@ async function load() {
   const box = $("board");
   box.replaceChildren(el("p", "muted center", "Loading..."));
   try {
-    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(optionValue()) + "&period=" + period);
+    const headers = TF.token() ? { Authorization: "Bearer " + TF.token() } : {};
+    const res = await fetch("/api/leaderboard?mode=" + mode + "&option=" + encodeURIComponent(optionValue()) + "&period=" + period + "&scope=" + scope, { headers });
+    if (res.status === 401 && scope === "friends") {   // login expired: fall back to everyone
+      TF.clearAuth(); scope = "global"; renderTabs(); return load();
+    }
     if (!res.ok) throw new Error();
     render(await res.json());
   } catch (e) {
