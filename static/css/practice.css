@@ -83,3 +83,15 @@ body.typing .actions { opacity:.15; }
   .stats { gap:8px; } .tile { padding:12px 14px; } .tile b { font-size:1.5rem; }
   .res-grid { grid-template-columns:repeat(2,1fr); } .big { grid-column:span 1; } .big b { font-size:3rem; }
 }
+
+
+
+.touch-only { display:none; }
+@media (pointer:coarse) { .touch-only { display:inline-flex; } }
+
+@media (max-width:700px) {
+  .controls { width:100%; }
+  .seg { width:100%; }
+  .seg button { flex:1; justify-content:center; padding:9px 6px; font-size:.8rem; }
+  .seg button i { display:none; }
+}

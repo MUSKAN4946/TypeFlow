@@ -68,3 +68,22 @@ kbd { font-family:'JetBrains Mono',monospace; font-size:.78rem; padding:2px 8px;
 #toast.show { opacity:1; transform:translate(-50%,0); }
 
 @media (max-width:700px) { .links { display:none; } .uname { display:none; } }
+
+
+
+/* ---------- Mobile bottom tab bar ---------- */
+.tabbar { display:none; }
+@media (max-width:700px) {
+  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:80; display:grid; grid-template-columns:repeat(5,1fr);
+            padding:6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); background:var(--bg); border-top:1px solid var(--line);
+            transition:opacity .3s; }
+  .tabbar a { display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:12px;
+              color:var(--muted); font-size:.68rem; font-weight:500; }
+  .tabbar a i { font-size:1.15rem; }
+  .tabbar a.on { color:var(--text); background:var(--glass); }
+  body.has-tabbar { padding-bottom:78px; }
+  body.typing .tabbar { opacity:.15; pointer-events:none; }
+  #toast { bottom:100px; }
+  #install-btn { font-size:0; padding:9px 12px; }
+  #install-btn i { font-size:.95rem; }
+}

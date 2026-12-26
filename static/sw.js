@@ -1,4 +1,4 @@
-const CACHE = "typeflow-v5";   // naya version chahiye to v2, v3 kar dena
+const CACHE = "typeflow-v6";   // naya version chahiye to v2, v3 kar dena
 
 const SHELL = [
   "/", "/practice", "/leaderboard", "/auth", "/profile", "/offline",  "/friends", "/settings",  "/race", "/static/css/race.css", "/static/js/race.js",

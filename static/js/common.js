@@ -54,8 +54,43 @@
     chip.append(av, nm, out); box.appendChild(chip);
   }
 
+
+
+
+    function buildTabbar() {
+    const skip = ["/auth", "/offline", "/forgot", "/reset", "/verify", "/admin"];
+    if (skip.includes(location.pathname) || document.getElementById("tabbar")) return;
+    const items = [
+      ["/practice", "fa-keyboard", "Practice"],
+      ["/leaderboard", "fa-trophy", "Ranks"],
+      ["/race", "fa-flag-checkered", "Race"],
+      ["/friends", "fa-user-group", "Friends"],
+      ["/profile", "fa-user", "Profile"]
+    ];
+    const nav = document.createElement("nav");
+    nav.id = "tabbar"; nav.className = "tabbar"; nav.setAttribute("aria-label", "Main");
+    items.forEach(([href, icon, label]) => {
+      const a = document.createElement("a");
+      a.href = href;
+      if (location.pathname === href) a.className = "on";
+      const i = document.createElement("i"); i.className = "fa-solid " + icon;
+      const s = document.createElement("span"); s.textContent = label;
+      a.append(i, s); nav.appendChild(a);
+    });
+    document.body.appendChild(nav);
+    document.body.classList.add("has-tabbar");
+  }
+
+
+
+
+
+
+
+
   document.addEventListener("DOMContentLoaded", () => {
     paintToggle(); paintAuth();
+    buildTabbar();
     const tb = document.getElementById("theme-toggle");
     if (tb) tb.addEventListener("click", () => TF.setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
     document.querySelectorAll("[data-soon]").forEach(el =>

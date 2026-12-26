@@ -1,3 +1,5 @@
+/* TypeFlow: practice page (Time, Goal, Paragraph, Code, Daily) */
+
 const WORDS = "the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us hold old around write long part turn real seem might place mean help line same follow large move live thing great little world house point right big high small night found still learn plant cover food sun four between state keep never last let thought city tree cross farm hard start story far sea draw left late run while press close life few north open example begin always those both paper together group often important until children side feet car mile walk white began grow took river carry once book hear stop without second later miss idea enough eat face watch".split(" ");
 
 const PARAS = {
@@ -72,10 +74,10 @@ const CODE = {
 };
 
 const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"], daily: ["today"] };
-const NAMES = { sprint: "Sprint", goal: "Goal", paragraph: "Paragraph", code: "Code", daily: "Daily challenge" };
+const NAMES = { sprint: "Time", goal: "Goal", paragraph: "Paragraph", code: "Code", daily: "Daily challenge" };
 const LANGS = { python: "Python", js: "JavaScript", sql: "SQL", html: "HTML" };
 
-// Daily challenge: date ke hisaab se roz ek paragraph, sabke liye same (UTC date)
+// Daily challenge: one paragraph per day, the same for everybody (UTC date)
 const DAILY = [
   "Every expert was once a beginner who refused to quit. Keep showing up, keep typing, and one day the words will flow without effort.",
   "Good code is simple code. Write it clearly, test it early, and leave small notes for the person who will read it tomorrow, because that person is often you.",
@@ -91,11 +93,9 @@ const DAILY = [
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const dailyText = () => DAILY[Math.floor(Date.now() / 864e5) % DAILY.length];
 
-
-
-
-
 const $ = id => document.getElementById(id);
+const on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };   // safe even if an element is missing
+const snd = kind => { try { if (window.TF && TF.sound) TF.sound.play(kind); } catch (e) {} };
 const wordsEl = $("words"), caret = $("caret"), input = $("input"), card = $("card");
 const rand = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => [...a].sort(() => Math.random() - 0.5);
@@ -104,8 +104,8 @@ const shuffle = a => [...a].sort(() => Math.random() - 0.5);
 const cfg = { mode: "sprint", sprint: 30, goal: 25, paragraph: "short", code: "short", daily: "today", lang: "python", punct: false, nums: false };
 try { Object.assign(cfg, JSON.parse(TF.store.get("tf-cfg") || "{}")); } catch (e) {}
 if (!OPTIONS[cfg.mode]) cfg.mode = "sprint";
-if (!CODE[cfg.lang]) cfg.lang = "python";
 if (location.hash === "#daily") cfg.mode = "daily";
+if (!CODE[cfg.lang]) cfg.lang = "python";
 const saveCfg = () => TF.store.set("tf-cfg", JSON.stringify(cfg));
 
 /* ---------- state ---------- */
@@ -160,7 +160,7 @@ function init(same) {
   $("result").classList.add("hidden");
   $("test").classList.remove("hidden");
   $("s-wpm").textContent = "0"; $("s-acc").textContent = "100%"; $("bar").style.width = "0";
-  input.value = "";
+  syncInput();
   setMain(); updateCaret(); focusInput();
 }
 const focusInput = () => input.focus({ preventScroll: true });
@@ -175,16 +175,12 @@ function setBar(el) {
 }
 const accuracy = () => keystrokes ? Math.round(correctKeys / keystrokes * 100) : 100;
 
-
-// What gets saved to the server / used for personal bests. Python keeps the plain option.
+// What gets saved to the server and used for personal bests. Python keeps the plain option.
 function optionKey() {
   if (cfg.mode === "daily") return todayStr();
   const v = String(cfg[cfg.mode]);
   return cfg.mode === "code" && cfg.lang !== "python" ? cfg.lang + "-" + v : v;
 }
-
-
-
 
 /* ---------- caret ---------- */
 function updateCaret() {
@@ -270,7 +266,7 @@ function countUp(el, to, suffix = "") {
 function finish() {
   if (finished) return;
   finished = true; clearInterval(timer);
-  TF.sound.play("done");
+  snd("done");
   let el = (performance.now() - startTime) / 1000;
   if (cfg.mode === "sprint") el = cfg.sprint;
   if (el - sampleT > 0.2) addSample(el);
@@ -295,7 +291,7 @@ function finish() {
   $("res-sub").textContent = label + " · " + cfg[cfg.mode] + (cfg.mode === "sprint" ? "s" : "") + (cfg.mode === "code" ? "" : " · english");
   $("res-title").textContent = c.wpm < 20 ? "Warming up 🌱" : c.wpm < 40 ? "Good start 👍" : c.wpm < 60 ? "Nice speed 🚀" : c.wpm < 80 ? "Fast fingers ⚡" : "Lightning! 🔥";
 
-  // personal best (guest: browser me, logged-in: server se)
+  // personal best (guest: kept in this browser, logged in: decided by the server)
   const loggedIn = !!(TF.user() && TF.token());
   $("res-badge").classList.add("hidden");
   if (!loggedIn) {
@@ -332,9 +328,6 @@ function finish() {
   drawChart();
 }
 
-
-
-
 async function saveResult(c, acc, cons, el) {
   const sc = $("save-card");
   const msg = document.createElement("span");
@@ -366,14 +359,6 @@ async function saveResult(c, acc, cons, el) {
     msg.textContent = "Could not save this result. Check your connection.";
   }
 }
-
-
-
-
-
-
-
-
 
 function drawChart() {
   if (typeof Chart === "undefined") return;
@@ -427,17 +412,17 @@ function confetti() {
   })();
 }
 
-/* ---------- typing ---------- */
+/* ---------- typing actions ---------- */
 function typeChar(ch) {
   if (finished) return;
   if (!started) startTest();
   keystrokes++;
   const target = words[wordIdx], len = typed[wordIdx].length;
-  if (len < target.length && ch === target[len]) { correctKeys++; TF.sound.play("key"); }
+  if (len < target.length && ch === target[len]) { correctKeys++; snd("key"); }
   else {
     errors++;
     if (len < target.length) miss[target[len]] = (miss[target[len]] || 0) + 1;
-    TF.sound.play("error");
+    snd("error");
   }
   if (len < target.length + 10) typed[wordIdx] += ch;
   paintWord(wordIdx); bump();
@@ -448,7 +433,7 @@ function typeSpace() {
   if (finished || !started || typed[wordIdx] === "") return;
   if (isFixed() && wordIdx === words.length - 1) { finish(); return; }
   keystrokes++; correctKeys++;
-  TF.sound.play("space");
+  snd("space");
   wordsEl.children[wordIdx].classList.toggle("error", typed[wordIdx] !== words[wordIdx]);
   wordIdx++;
   if (cfg.mode === "sprint" && words.length - wordIdx < 40)
@@ -458,7 +443,7 @@ function typeSpace() {
 
 function typeBackspace() {
   if (finished || !started) return;
-  TF.sound.play("back");
+  snd("back");
   if (typed[wordIdx] === "") {
     if (wordIdx === 0 || typed[wordIdx - 1] === words[wordIdx - 1]) return;
     wordIdx--; wordsEl.children[wordIdx].classList.remove("error");
@@ -473,18 +458,52 @@ function bump() {
   clearTimeout(bump.t); bump.t = setTimeout(() => caret.classList.remove("typing"), 500);
 }
 
-input.addEventListener("keydown", e => {
-  if (e.key === "Unidentified" || e.key === "Process") return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "Backspace") { e.preventDefault(); typeBackspace(); }
-  else if (e.key === " ") { e.preventDefault(); typeSpace(); }
-  else if (e.key.length === 1) { e.preventDefault(); typeChar(e.key); }
+/* ---------- ONE typing path for desktop and phones ----------
+   The hidden box always holds: one invisible character + the letters typed in the current word.
+   - the invisible character gives Backspace something to delete on phones when the word is empty
+   - after every change the box is compared with our own state, so dead keys, autocorrect and IMEs all work */
+const SENT = "\u200b";
+
+function syncInput() {
+  const want = SENT + (typed[wordIdx] || "");
+  if (input.value !== want) input.value = want;
+  try { input.setSelectionRange(want.length, want.length); } catch (e) {}
+}
+
+function applyWord(txt) {
+  if (finished) return;
+  const have = typed[wordIdx];
+  let k = 0;
+  while (k < have.length && k < txt.length && have[k] === txt[k]) k++;
+  while (typed[wordIdx].length > k) {            // remove letters that are no longer in the box
+    const before = typed[wordIdx].length;
+    typeBackspace();
+    if (typed[wordIdx].length === before) break;
+  }
+  for (const ch of txt.slice(k)) typeChar(ch);   // add the new letters
+}
+
+input.addEventListener("input", () => {
+  if (finished) { syncInput(); return; }
+  if (input.value.charAt(0) !== SENT) {          // the invisible character was deleted = Backspace on an empty word
+    typeBackspace();
+    syncInput();
+    return;
+  }
+  let cur = input.value.slice(1).split(SENT).join("");
+  for (let guard = 0; guard < 60; guard++) {
+    const sp = cur.indexOf(" ");
+    applyWord(sp === -1 ? cur : cur.slice(0, sp));
+    if (sp === -1) break;
+    typeSpace();
+    cur = cur.slice(sp + 1);
+  }
+  syncInput();
 });
-input.addEventListener("input", e => {            // mobile keyboards
-  if (e.inputType === "deleteContentBackward") typeBackspace();
-  else if (e.data) for (const ch of e.data) ch === " " ? typeSpace() : typeChar(ch);
-  input.value = "";
-});
+input.addEventListener("focus", syncInput);
+input.addEventListener("paste", e => e.preventDefault());
+input.addEventListener("drop", e => e.preventDefault());
+
 card.addEventListener("click", focusInput);
 input.addEventListener("focus", () => card.classList.add("focused"));
 input.addEventListener("blur", () => card.classList.remove("focused"));
@@ -500,10 +519,10 @@ window.addEventListener("resize", () => { updateCaret(); moveInd(); });
 
 /* ---------- controls ---------- */
 function moveInd() {
-  const b = document.querySelector("#seg-mode button.active");
-  if (!b) return;
-  $("seg-ind").style.width = b.offsetWidth + "px";
-  $("seg-ind").style.transform = "translateX(" + b.offsetLeft + "px)";
+  const b = document.querySelector("#seg-mode button.active"), ind = $("seg-ind");
+  if (!b || !ind) return;
+  ind.style.width = b.offsetWidth + "px";
+  ind.style.transform = "translateX(" + b.offsetLeft + "px)";
 }
 
 function renderConfig() {
@@ -513,43 +532,50 @@ function renderConfig() {
   $("toggles").classList.toggle("hidden", ["paragraph", "code", "daily"].includes(cfg.mode));
   $("t-punct").classList.toggle("active", cfg.punct);
   $("t-num").classList.toggle("active", cfg.nums);
-    $("langs").classList.toggle("hidden", cfg.mode !== "code");
-  $("langs").innerHTML = Object.entries(LANGS).map(([k, v]) =>
-    '<button class="chip' + (k === cfg.lang ? " active" : "") + '" data-l="' + k + '">' + v + "</button>").join("");
+  const langs = $("langs");
+  if (langs) {
+    langs.classList.toggle("hidden", cfg.mode !== "code");
+    langs.innerHTML = Object.entries(LANGS).map(([k, v]) =>
+      '<button class="chip' + (k === cfg.lang ? " active" : "") + '" data-l="' + k + '">' + v + "</button>").join("");
+  }
   moveInd();
 }
 
 document.querySelectorAll("#seg-mode button").forEach(b => b.addEventListener("click", () => {
   cfg.mode = b.dataset.mode; saveCfg(); renderConfig(); init();
 }));
-$("chips").addEventListener("click", e => {
+on("chips", "click", e => {
   const b = e.target.closest(".chip"); if (!b) return;
   cfg[cfg.mode] = isNaN(b.dataset.v) ? b.dataset.v : parseInt(b.dataset.v);
   saveCfg(); renderConfig(); init();
 });
-$("langs").addEventListener("click", e => {
+on("langs", "click", e => {
   const b = e.target.closest(".chip"); if (!b) return;
   cfg.lang = b.dataset.l; saveCfg(); renderConfig(); init();
 });
-$("t-punct").addEventListener("click", () => { cfg.punct = !cfg.punct; saveCfg(); renderConfig(); init(); });
-$("t-num").addEventListener("click", () => { cfg.nums = !cfg.nums; saveCfg(); renderConfig(); init(); });
-$("restart").addEventListener("click", () => init());
-$("next").addEventListener("click", () => init());
-$("repeat").addEventListener("click", () => init(true));
+on("t-punct", "click", () => { cfg.punct = !cfg.punct; saveCfg(); renderConfig(); init(); });
+on("t-num", "click", () => { cfg.nums = !cfg.nums; saveCfg(); renderConfig(); init(); });
+on("restart", "click", () => init());
+on("next", "click", () => init());
+on("repeat", "click", () => init(true));
 
-
+/* on-screen Back button (touch devices only) */
+on("bksp", "mousedown", e => e.preventDefault());
+on("bksp", "click", () => { typeBackspace(); syncInput(); focusInput(); });
 
 /* ---------- sound panel ---------- */
 const sndPop = $("snd-pop");
-sndPop.appendChild(TF.sound.panel());
-$("snd-btn").addEventListener("click", e => { e.stopPropagation(); sndPop.classList.toggle("hidden"); });
-document.addEventListener("click", e => { if (!e.target.closest(".snd-wrap")) sndPop.classList.add("hidden"); });
-function paintSnd() {
-  $("snd-btn").innerHTML = '<i class="fa-solid ' + (TF.sound.prefs.on ? "fa-volume-high" : "fa-volume-xmark") + '"></i>';
+if (sndPop && window.TF && TF.sound) {
+  sndPop.appendChild(TF.sound.panel());
+  on("snd-btn", "click", e => { e.stopPropagation(); sndPop.classList.toggle("hidden"); });
+  document.addEventListener("click", e => { if (!e.target.closest(".snd-wrap")) sndPop.classList.add("hidden"); });
+  const paintSnd = () => {
+    const b = $("snd-btn");
+    if (b) b.innerHTML = '<i class="fa-solid ' + (TF.sound.prefs.on ? "fa-volume-high" : "fa-volume-xmark") + '"></i>';
+  };
+  window.addEventListener("tf-sound", paintSnd);
+  paintSnd();
 }
-window.addEventListener("tf-sound", paintSnd);
-paintSnd();
-
 
 /* ---------- start ---------- */
 renderConfig();

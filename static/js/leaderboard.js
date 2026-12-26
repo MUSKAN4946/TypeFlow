@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const OPTIONS = { sprint: [15, 30, 60, 120], goal: [10, 25, 50, 100], paragraph: ["short", "medium", "long"], code: ["short", "medium", "long"], daily: [] };
-const TITLES = { sprint: ["Sprint", "fa-bolt"], goal: ["Goal", "fa-bullseye"], paragraph: ["Paragraph", "fa-align-left"], code: ["Code", "fa-code"], daily: ["Daily", "fa-calendar-day"] };
+const TITLES = { sprint: ["Time", "fa-clock"], goal: ["Goal", "fa-bullseye"], paragraph: ["Paragraph", "fa-align-left"], code: ["Code", "fa-code"], daily: ["Daily", "fa-calendar-day"] };
 const DEFAULT = { sprint: "30", goal: "25", paragraph: "short", code: "short", daily: "today" };
 const LANGS = { python: "Python", js: "JavaScript", sql: "SQL", html: "HTML" };
 const PERIODS = [["all", "All time"], ["month", "Last 30 days"], ["week", "Last 7 days"]];
