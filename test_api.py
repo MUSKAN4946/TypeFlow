@@ -13,13 +13,27 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
 
-from sqlalchemy import update  # noqa: E402
+import re  # noqa: E402
+from sqlalchemy import select, update  # noqa: E402
 
 client = TestClient(main.app)
 
 @pytest.fixture(autouse=True)
 def reset_limits():
     main.limiter.hits.clear()   # every test starts with a clean limiter
+
+@pytest.fixture(autouse=True)
+def mail_outbox(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        main, "send_email",
+        lambda to, subject, text_body, html_body: sent.append({"to": to, "subject": subject, "text": text_body}),
+    )
+    return sent
+
+
+def token_from(mail):
+    return re.search(r"#t=([\w-]+)", mail["text"]).group(1)
 
 
 def new_user():
@@ -39,7 +53,7 @@ def test_health():
 
 def test_pages_and_pwa_files_load():
     for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings", "/friends",
-                 "/offline", "/sw.js", "/manifest.webmanifest"]:
+                 "/offline", "/sw.js", "/forgot", "/reset", "/verify", "/manifest.webmanifest"]:
         assert client.get(path).status_code == 200, path
     
 
@@ -349,3 +363,61 @@ def test_race_speed_cap_blocks_impossible_progress(monkeypatch):
 def test_sound_assets_are_served():
     assert client.get("/static/js/sound.js").status_code == 200
     assert client.get("/static/css/sound.css").status_code == 200
+
+
+
+def test_forgot_and_reset_password_flow(mail_outbox):
+    email, _ = new_user()
+    mail_outbox.clear()   # signup also sends a verification email
+    assert client.post("/api/forgot-password", json={"email": email}).status_code == 200
+    assert len(mail_outbox) == 1 and mail_outbox[0]["to"] == email
+    token = token_from(mail_outbox[0])
+
+    bad = client.post("/api/reset-password", json={"token": "x" * 40, "new_password": "BrandNew1!x"})
+    assert bad.status_code == 400
+    ok = client.post("/api/reset-password", json={"token": token, "new_password": "BrandNew1!x"})
+    assert ok.status_code == 200
+    assert client.post("/api/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 401
+    assert client.post("/api/login", json={"email": email, "password": "BrandNew1!x"}).status_code == 200
+    again = client.post("/api/reset-password", json={"token": token, "new_password": "Another1!xx"})
+    assert again.status_code == 400   # a reset link works only once
+
+
+def test_forgot_password_does_not_reveal_unknown_emails(mail_outbox):
+    known, _ = new_user()
+    mail_outbox.clear()
+    a = client.post("/api/forgot-password", json={"email": known})
+    b = client.post("/api/forgot-password", json={"email": "nobody@testmail.com"})
+    assert a.status_code == b.status_code == 200
+    assert a.json() == b.json()
+    assert len(mail_outbox) == 1
+
+
+def test_expired_reset_token_is_rejected():
+    email, _ = new_user()
+    with main.SessionLocal() as db:
+        uid = db.scalar(select(main.User.id).where(main.User.email == email))
+        raw = main.create_token(db, uid, "reset", 30)
+        past = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=1)
+        db.execute(update(main.EmailToken).values(expires_at=past))
+        db.commit()
+    r = client.post("/api/reset-password", json={"token": raw, "new_password": "BrandNew1!x"})
+    assert r.status_code == 400
+
+
+def test_forgot_password_is_rate_limited():
+    email, _ = new_user()
+    for _ in range(3):
+        assert client.post("/api/forgot-password", json={"email": email}).status_code == 200
+    assert client.post("/api/forgot-password", json={"email": email}).status_code == 429
+
+
+def test_email_verification_flow(mail_outbox):
+    email, tok = new_user()
+    assert client.get("/api/me", headers=auth(tok)).json()["verified"] is False
+    assert len(mail_outbox) == 1 and mail_outbox[0]["to"] == email   # sent at signup
+    token = token_from(mail_outbox[0])
+    assert client.post("/api/verify-email", json={"token": token}).status_code == 200
+    assert client.get("/api/me", headers=auth(tok)).json()["verified"] is True
+    assert client.post("/api/verify-email", json={"token": token}).status_code == 400   # single use
+    assert client.post("/api/send-verification", headers=auth(tok)).json() == {"already": True}

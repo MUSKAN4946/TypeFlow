@@ -1,23 +1,30 @@
 import asyncio
+import hashlib
 import json
 import os
 import random
+import secrets
 import time
-from collections import defaultdict, deque
+import urllib.error
+import urllib.request
+from collections import deque
 from datetime import datetime, timedelta, timezone
+from html import escape
 from typing import Literal, Optional
+
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import (
-    DateTime, Float, ForeignKey, Integer, String, UniqueConstraint,
-    create_engine, delete, func, or_, select,
+    Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint,
+    create_engine, delete, false, func, inspect, or_, select,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DEV_KEY = "dev-only-secret-key-change-me-in-production-0123456789"
@@ -27,6 +34,7 @@ if os.getenv("RENDER") and SECRET_KEY == DEV_KEY:
     raise RuntimeError("SECRET_KEY environment variable must be set in production")
 ALGORITHM = "HS256"
 TOKEN_DAYS = 7
+PUBLIC_URL = os.getenv("PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")  # used in email links
 
 # ---------- Database ----------
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///typeflow.db")
@@ -54,6 +62,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(60))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
@@ -87,6 +96,14 @@ class Friendship(Base):
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
 
+class EmailToken(Base):
+    __tablename__ = "email_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # "verify" or "reset"
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 
@@ -94,6 +111,15 @@ class Friendship(Base):
 
 Base.metadata.create_all(engine)
 
+def ensure_columns() -> None:
+    """Tiny migration: create_all never alters existing tables, so add columns introduced later."""
+    cols = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "email_verified" not in cols:
+        with engine.begin() as conn:
+            conn.execute(sql_text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE"))
+
+
+ensure_columns()
 
 
 
@@ -197,6 +223,18 @@ class PasswordConfirm(BaseModel):
 class FriendRequestIn(BaseModel):
     email: EmailStr
 
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str = Field(min_length=8, max_length=64)
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
 
 # ---------- Security helpers ----------
 def pw_bytes(p: str) -> bytes:
@@ -228,12 +266,13 @@ def current_user(
 
 
 def user_out(u: User) -> dict:
-    return {"id": u.id, "name": u.name, "email": u.email}
+    return {"id": u.id, "name": u.name, "email": u.email, "verified": bool(u.email_verified)}
 
 
 
 def check_password(user: User, password: str) -> bool:
     return bcrypt.checkpw(pw_bytes(password), user.password_hash.encode())
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 
@@ -271,6 +310,88 @@ def friend_ids(db: Session, user_id: int) -> list:
     ).all()
     return [f.addressee_id if f.requester_id == user_id else f.requester_id for f in rows]
 
+
+
+# ---------- Email (password reset and verification) ----------
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)  # the database stores naive UTC
+
+
+def hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def create_token(db: Session, user_id: int, kind: str, minutes: int) -> str:
+    """Only the hash is stored. A new token replaces any older one of the same kind."""
+    db.execute(delete(EmailToken).where(EmailToken.user_id == user_id, EmailToken.kind == kind))
+    raw = secrets.token_urlsafe(32)
+    db.add(EmailToken(user_id=user_id, kind=kind, token_hash=hash_token(raw),
+                      expires_at=now_utc() + timedelta(minutes=minutes)))
+    db.commit()
+    return raw
+
+
+def use_token(db: Session, raw: str, kind: str) -> Optional[User]:
+    """Returns the user and marks the token used (the caller commits), or None if invalid."""
+    tok = db.scalar(select(EmailToken).where(EmailToken.token_hash == hash_token(raw), EmailToken.kind == kind))
+    if not tok or tok.used or tok.expires_at < now_utc():
+        return None
+    user = db.get(User, tok.user_id)
+    if not user:
+        return None
+    tok.used = True
+    return user
+
+
+def send_email(to: str, subject: str, text_body: str, html_body: str) -> None:
+    key, sender = os.getenv("BREVO_API_KEY"), os.getenv("MAIL_FROM")
+    if not key or not sender:
+        if not os.getenv("RENDER"):   # local development: show the email in the terminal instead
+            print(f"\n--- EMAIL (not sent, mail service not configured) ---\nTo: {to}\nSubject: {subject}\n{text_body}\n---\n")
+        else:
+            print("Email not sent: BREVO_API_KEY or MAIL_FROM is missing")
+        return
+    body = json.dumps({
+        "sender": {"name": "TypeFlow", "email": sender},
+        "to": [{"email": to}],
+        "subject": subject,
+        "htmlContent": html_body,
+        "textContent": text_body,
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email", data=body, method="POST",
+        headers={"api-key": key, "content-type": "application/json", "accept": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=10).read()
+    except urllib.error.HTTPError as e:
+        print("Email send failed:", e.code, e.read()[:300])
+    except Exception as e:
+        print("Email send failed:", type(e).__name__)
+
+
+def send_link_email(to: str, name: str, subject: str, intro: str, button: str, link: str, note: str) -> None:
+    text_body = f"Hi {name},\n\n{intro}\n\n{button}: {link}\n\n{note}\n\n- TypeFlow"
+    html_body = (
+        "<div style='font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px'>"
+        "<h2 style='color:#7c5cff'>TypeFlow</h2>"
+        f"<p>Hi {escape(name)},</p><p>{escape(intro)}</p>"
+        f"<p><a href='{link}' style='display:inline-block;padding:12px 22px;background:#7c5cff;color:#fff;"
+        f"border-radius:10px;text-decoration:none;font-weight:bold'>{escape(button)}</a></p>"
+        f"<p style='color:#666;font-size:13px'>Or copy this link:<br>{escape(link)}</p>"
+        f"<p style='color:#666;font-size:13px'>{escape(note)}</p></div>"
+    )
+    send_email(to, subject, text_body, html_body)
+
+
+def queue_verification(tasks: BackgroundTasks, db: Session, user: User) -> None:
+    raw = create_token(db, user.id, "verify", 24 * 60)
+    tasks.add_task(
+        send_link_email, user.email, user.name, "Verify your TypeFlow email",
+        "Welcome to TypeFlow! Please confirm your email address. This link works for 24 hours.",
+        "Verify email", f"{PUBLIC_URL}/verify#t={raw}",
+        "If you did not create this account, you can ignore this email.",
+    )
 
 
 
@@ -329,6 +450,14 @@ def friends_page():
     return FileResponse("static/friends.html")
 
 
+@app.get("/forgot")
+@app.get("/reset")
+@app.get("/verify")
+def recover_page():
+    return FileResponse("static/recover.html")
+
+
+
 @app.get("/race")
 def race_page():
     return FileResponse("static/race.html")
@@ -363,7 +492,7 @@ def health():
 
 
 @app.post("/api/signup", status_code=201)
-def signup(data: SignupIn, request: Request, db: Session = Depends(get_db)):
+def signup(data: SignupIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     ip = client_ip(request)
     limiter.ensure(f"signup:{ip}", 10, 3600)
     limiter.hit(f"signup:{ip}")
@@ -375,6 +504,7 @@ def signup(data: SignupIn, request: Request, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+    queue_verification(tasks, db, user)
     return {"token": make_token(user.id), "user": user_out(user)}
 
 
@@ -443,6 +573,7 @@ def delete_account(
             or_(Friendship.requester_id == user.id, Friendship.addressee_id == user.id)
         )
     )
+    db.execute(delete(EmailToken).where(EmailToken.user_id == user.id))
     db.delete(user)
     db.commit()
     return {"deleted": True}
@@ -989,3 +1120,64 @@ async def race_ws(ws: WebSocket):
         await leave_room(player)
         if active.get(player.id) is player:
             del active[player.id]
+
+
+
+# ---------- Forgot password and email verification ----------
+@app.post("/api/forgot-password")
+def forgot_password(data: ForgotIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    ip, email = client_ip(request), data.email.lower()
+    limiter.ensure(f"forgot-ip:{ip}", 5, 3600)
+    limiter.ensure(f"forgot-email:{email}", 3, 3600)
+    limiter.hit(f"forgot-ip:{ip}")
+    limiter.hit(f"forgot-email:{email}")
+    user = db.scalar(select(User).where(User.email == email))
+    if user:
+        raw = create_token(db, user.id, "reset", 30)
+        tasks.add_task(
+            send_link_email, user.email, user.name, "Reset your TypeFlow password",
+            "We received a request to reset your password. This link works for 30 minutes.",
+            "Reset password", f"{PUBLIC_URL}/reset#t={raw}",
+            "If you did not ask for this, ignore this email. Your password will not change.",
+        )
+    # Same answer whether or not the email exists, so nobody can probe who has an account.
+    return {"sent": True, "message": "If that email has a TypeFlow account, a reset link is on its way. Check your spam folder too."}
+
+
+@app.post("/api/reset-password")
+def reset_password(data: ResetIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    limiter.ensure(f"reset-ip:{ip}", 10, 3600)
+    limiter.hit(f"reset-ip:{ip}")
+    user = use_token(db, data.token, "reset")
+    if not user:
+        raise HTTPException(400, "This reset link is invalid or has expired. Please request a new one.")
+    user.password_hash = bcrypt.hashpw(pw_bytes(data.new_password), bcrypt.gensalt()).decode()
+    user.email_verified = True  # they just proved they own this inbox
+    db.commit()
+    limiter.reset(f"login-email:{user.email}")  # lift any login lockout
+    limiter.reset(f"pwcheck:{user.id}")
+    return {"reset": True}
+
+
+@app.post("/api/send-verification")
+def send_verification(tasks: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.email_verified:
+        return {"already": True}
+    limiter.ensure(f"verify-send:{user.id}", 3, 3600)
+    limiter.hit(f"verify-send:{user.id}")
+    queue_verification(tasks, db, user)
+    return {"sent": True}
+
+
+@app.post("/api/verify-email")
+def verify_email(data: TokenIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    limiter.ensure(f"verify-ip:{ip}", 20, 3600)
+    limiter.hit(f"verify-ip:{ip}")
+    user = use_token(db, data.token, "verify")
+    if not user:
+        raise HTTPException(400, "This verification link is invalid or has expired.")
+    user.email_verified = True
+    db.commit()
+    return {"verified": True}
