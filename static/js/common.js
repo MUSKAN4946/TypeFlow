@@ -51,6 +51,11 @@
     out.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i>'; out.onclick = TF.logout;
     av.style.cursor = "pointer"; nm.style.cursor = "pointer";
     av.onclick = nm.onclick = () => (location.href = "/profile");
+        if (u.admin) {
+      const ad = document.createElement("a");
+      ad.href = "/admin"; ad.className = "btn ghost sm"; ad.textContent = "Admin";
+      chip.appendChild(ad);
+    }
     chip.append(av, nm, out); box.appendChild(chip);
   }
 
@@ -96,8 +101,12 @@
     document.querySelectorAll("[data-soon]").forEach(el =>
       el.addEventListener("click", e => { e.preventDefault(); TF.toast("Coming soon 🚀"); }));
     if (TF.token()) {
-      fetch("/api/me", { headers: { Authorization: "Bearer " + TF.token() } })
-        .then(r => { if (r.status === 401) { TF.clearAuth(); paintAuth(); } })
+            fetch("/api/me", { headers: { Authorization: "Bearer " + TF.token() } })
+        .then(r => {
+          if (r.status === 401 || r.status === 403) { TF.clearAuth(); paintAuth(); return null; }
+          return r.ok ? r.json() : null;
+        })
+        .then(u => { if (u) { TF.setAuth(TF.token(), u); paintAuth(); } })
         .catch(() => {});
     }
   });

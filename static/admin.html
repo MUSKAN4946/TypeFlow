@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
+  <link rel="stylesheet" href="/static/css/admin.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard">Leaderboard</a><a href="/admin" class="on">Admin</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button><div id="nav-auth"></div></div>
+  </header>
+
+  <div id="loading" class="muted center"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading...</div>
+
+  <main id="content" class="hidden">
+    <h1 class="a-title"><i class="fa-solid fa-shield-halved grad"></i> <span class="grad">Admin panel</span></h1>
+
+    <section class="a-tiles">
+      <div class="a-tile glass"><span>Users</span><b id="s-users">0</b></div>
+      <div class="a-tile glass"><span>Verified</span><b id="s-verified">0</b></div>
+      <div class="a-tile glass"><span>Blocked</span><b id="s-blocked">0</b></div>
+      <div class="a-tile glass"><span>New (7 days)</span><b id="s-new">0</b></div>
+      <div class="a-tile glass"><span>Tests total</span><b id="s-results">0</b></div>
+      <div class="a-tile glass"><span>Tests today</span><b id="s-today">0</b></div>
+    </section>
+
+    <section class="glass a-panel">
+      <div class="a-bar">
+        <div class="input"><i class="fa-solid fa-magnifying-glass lead"></i><input id="q" type="search" placeholder="Search by name or email" autocomplete="off"></div>
+        <span class="muted" id="count"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th>Status</th><th>Tests</th><th>Joined</th><th>Actions</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button class="btn ghost sm" id="prev"><i class="fa-solid fa-chevron-left"></i> Prev</button>
+        <span class="muted" id="pageinfo"></span>
+        <button class="btn ghost sm" id="next">Next <i class="fa-solid fa-chevron-right"></i></button>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>
