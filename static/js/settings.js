@@ -106,3 +106,22 @@ $("f-del").addEventListener("submit", async e => {
 });
 
 $("snd-settings").appendChild(TF.sound.panel());
+
+
+function paintVerify(verified) {
+  $("v-text").textContent = verified
+    ? "Your email address is verified ✓"
+    : "Your email address is not verified yet. We will send a link to " + (TF.user() ? TF.user().email : "your email") + ".";
+  $("b-ver").classList.toggle("hidden", verified);
+}
+$("b-ver").addEventListener("click", async () => {
+  clearMsg("m-ver"); $("b-ver").disabled = true;
+  try {
+    const d = await api("/api/send-verification", "POST", {});
+    showMsg("m-ver", d.already ? "Your email is already verified." : "Verification email sent. Check your inbox and spam folder.", true);
+  } catch (err) {
+    showMsg("m-ver", err instanceof TypeError ? "Cannot reach the server." : err.message, false);
+  }
+  $("b-ver").disabled = false;
+});
+api("/api/me", "GET").then(u => { TF.setAuth(TF.token(), u); paintVerify(!!u.verified); }).catch(() => paintVerify(false));

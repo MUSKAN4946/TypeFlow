@@ -12,6 +12,7 @@ function setMode(m) {
   $("f-confirm").classList.toggle("hidden", !signup);
   $("meter").classList.toggle("hidden", !signup);
   $("meter-text").classList.toggle("hidden", !signup);
+  $("forgot-link").classList.toggle("hidden", signup);
   $("btn-text").textContent = signup ? "Create account" : "Log in";
   $("switch-q").textContent = signup ? "Already have an account?" : "New here?";
   $("switch-link").textContent = signup ? "Log in" : "Create an account";

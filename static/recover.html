@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · TypeFlow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/base.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#7c5cff"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TypeFlow">
+  <link rel="stylesheet" href="/static/css/auth.css">
+  <script src="/static/js/common.js"></script>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="page">
+  <header class="nav">
+    <a href="/" class="logo"><span class="logo-mark"><i class="fa-solid fa-wind"></i></span>Type<b>Flow</b></a>
+    <nav class="links"><a href="/practice">Practice</a><a href="/leaderboard">Leaderboard</a></nav>
+    <div class="nav-right"><button id="theme-toggle" class="icon-btn" aria-label="Toggle theme"></button></div>
+  </header>
+
+  <main class="rc-wrap">
+    <section class="auth-card glass">
+      <h2 class="rc-title" id="rc-title"></h2>
+      <p class="muted rc-text" id="rc-text"></p>
+      <div class="error" id="error"><i class="fa-solid fa-circle-exclamation"></i><span id="error-text"></span></div>
+      <div class="okbox" id="okbox"><i class="fa-solid fa-circle-check"></i><span id="ok-text"></span></div>
+
+      <form id="f-forgot" class="hidden" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <div class="input"><i class="fa-solid fa-envelope lead"></i><input id="email" type="email" placeholder="you@example.com" autocomplete="email"></div>
+        </div>
+        <button class="btn primary full" type="submit" id="b-forgot">Send reset link</button>
+      </form>
+
+      <form id="f-reset" class="hidden" novalidate>
+        <div class="field">
+          <label for="pw1">New password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="pw1" type="password" autocomplete="new-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pw2">Confirm new password</label>
+          <div class="input">
+            <i class="fa-solid fa-lock lead"></i>
+            <input id="pw2" type="password" autocomplete="new-password">
+            <button type="button" class="eye" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <button class="btn primary full" type="submit" id="b-reset">Set new password</button>
+      </form>
+
+      <p id="v-verify" class="muted center-t hidden"><i class="fa-solid fa-circle-notch fa-spin"></i> Verifying...</p>
+
+      <div class="rc-links">
+        <a href="/forgot" id="again" class="btn ghost sm hidden">Request a new link</a>
+        <a href="/auth" class="btn ghost sm">Back to log in</a>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/recover.js"></script>
+</body>
+</html>
