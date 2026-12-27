@@ -53,7 +53,7 @@ def test_health():
 
 def test_pages_and_pwa_files_load():
     for path in ["/", "/practice", "/auth", "/profile", "/leaderboard", "/settings", "/friends",
-                 "/offline", "/sw.js", "/forgot", "/reset", "/verify", "/manifest.webmanifest"]:
+                 "/offline", "/sw.js", "/forgot", "/reset", "/verify","/admin", "/manifest.webmanifest"]:
         assert client.get(path).status_code == 200, path
     
 
@@ -421,3 +421,84 @@ def test_email_verification_flow(mail_outbox):
     assert client.get("/api/me", headers=auth(tok)).json()["verified"] is True
     assert client.post("/api/verify-email", json={"token": token}).status_code == 400   # single use
     assert client.post("/api/send-verification", headers=auth(tok)).json() == {"already": True}
+
+
+def make_admin(monkeypatch):
+    email, tok = new_user()
+    with main.SessionLocal() as db:
+        db.execute(update(main.User).where(main.User.email == email).values(email_verified=True))
+        db.commit()
+    monkeypatch.setattr(main, "ADMIN_EMAILS", {email})
+    return email, tok
+
+
+def test_admin_api_is_hidden_from_normal_users(monkeypatch):
+    _, tok = new_user()
+    monkeypatch.setattr(main, "ADMIN_EMAILS", {"someone-else@testmail.com"})
+    assert client.get("/api/admin/stats", headers=auth(tok)).status_code == 404
+    assert client.get("/api/admin/stats").status_code == 401
+    assert client.get("/api/me", headers=auth(tok)).json()["admin"] is False
+
+
+def test_admin_requires_a_verified_email(monkeypatch):
+    email, tok = new_user()   # listed as admin, but the email was never verified
+    monkeypatch.setattr(main, "ADMIN_EMAILS", {email})
+    assert client.get("/api/admin/stats", headers=auth(tok)).status_code == 404
+    assert client.get("/api/me", headers=auth(tok)).json()["admin"] is False
+
+
+def test_admin_stats_and_user_search(monkeypatch):
+    _, admin_tok = make_admin(monkeypatch)
+    email, _ = new_user()
+    stats = client.get("/api/admin/stats", headers=auth(admin_tok)).json()
+    assert stats["users"] >= 2 and "results" in stats
+    found = client.get("/api/admin/users", params={"q": email}, headers=auth(admin_tok)).json()
+    assert found["total"] == 1 and found["users"][0]["email"] == email
+    assert found["users"][0]["blocked"] is False
+
+
+def test_admin_block_and_unblock(monkeypatch):
+    _, admin_tok = make_admin(monkeypatch)
+    email, tok = new_user()
+    body = {"mode": "sprint", "option": "30", "wpm": 133, "raw": 140,
+            "accuracy": 98, "consistency": 80, "duration": 30}
+    client.post("/api/results", json=body, headers=auth(tok))
+    params = {"mode": "sprint", "option": "30"}
+    wpms = lambda: [row["wpm"] for row in client.get("/api/leaderboard", params=params).json()]
+    assert 133 in wpms()
+    uid = client.get("/api/me", headers=auth(tok)).json()["id"]
+
+    assert client.post(f"/api/admin/users/{uid}/block", headers=auth(admin_tok)).status_code == 200
+    assert client.get("/api/me", headers=auth(tok)).status_code == 403
+    assert client.post("/api/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 403
+    assert 133 not in wpms()
+
+    assert client.post(f"/api/admin/users/{uid}/unblock", headers=auth(admin_tok)).status_code == 200
+    assert client.post("/api/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 200
+    assert 133 in wpms()
+
+
+def test_admin_cannot_modify_admins(monkeypatch):
+    _, admin_tok = make_admin(monkeypatch)
+    my_id = client.get("/api/me", headers=auth(admin_tok)).json()["id"]
+    assert client.post(f"/api/admin/users/{my_id}/block", headers=auth(admin_tok)).status_code == 400
+    assert client.delete(f"/api/admin/users/{my_id}", headers=auth(admin_tok)).status_code == 400
+    assert client.post("/api/admin/users/999999/block", headers=auth(admin_tok)).status_code == 404
+
+
+def test_admin_reset_scores_and_delete_user(monkeypatch):
+    _, admin_tok = make_admin(monkeypatch)
+    email, tok = new_user()
+    body = {"mode": "sprint", "option": "60", "wpm": 50, "raw": 55,
+            "accuracy": 95, "consistency": 70, "duration": 60}
+    client.post("/api/results", json=body, headers=auth(tok))
+    uid = client.get("/api/me", headers=auth(tok)).json()["id"]
+
+    r = client.delete(f"/api/admin/users/{uid}/results", headers=auth(admin_tok))
+    assert r.status_code == 200 and r.json()["removed"] == 1
+    assert client.get("/api/profile", headers=auth(tok)).json()["totals"]["tests"] == 0
+
+    client.post("/api/results", json=body, headers=auth(tok))
+    assert client.delete(f"/api/admin/users/{uid}", headers=auth(admin_tok)).status_code == 200
+    assert client.get("/api/me", headers=auth(tok)).status_code == 401
+    assert client.get("/api/admin/users", params={"q": email}, headers=auth(admin_tok)).json()["total"] == 0

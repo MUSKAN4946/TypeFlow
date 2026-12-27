@@ -35,6 +35,7 @@ if os.getenv("RENDER") and SECRET_KEY == DEV_KEY:
 ALGORITHM = "HS256"
 TOKEN_DAYS = 7
 PUBLIC_URL = os.getenv("PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")  # used in email links
+ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 
 # ---------- Database ----------
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///typeflow.db")
@@ -63,6 +64,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
@@ -114,9 +116,11 @@ Base.metadata.create_all(engine)
 def ensure_columns() -> None:
     """Tiny migration: create_all never alters existing tables, so add columns introduced later."""
     cols = {c["name"] for c in inspect(engine).get_columns("users")}
-    if "email_verified" not in cols:
-        with engine.begin() as conn:
+    with engine.begin() as conn:
+        if "email_verified" not in cols:
             conn.execute(sql_text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE"))
+        if "is_blocked" not in cols:
+            conn.execute(sql_text("ALTER TABLE users ADD COLUMN is_blocked BOOLEAN NOT NULL DEFAULT FALSE"))
 
 
 ensure_columns()
@@ -262,11 +266,25 @@ def current_user(
         raise HTTPException(401, "Invalid or expired token")
     if not user:
         raise HTTPException(401, "User not found")
+    if user.is_blocked:
+        raise HTTPException(403, "This account has been suspended.")
     return user
 
 
+def is_admin(u: User) -> bool:
+    # an admin must be listed in ADMIN_EMAILS AND have a verified email
+    return bool(u.email_verified) and u.email.lower() in ADMIN_EMAILS
+
+
 def user_out(u: User) -> dict:
-    return {"id": u.id, "name": u.name, "email": u.email, "verified": bool(u.email_verified)}
+    return {"id": u.id, "name": u.name, "email": u.email,
+            "verified": bool(u.email_verified), "admin": is_admin(u)}
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    if not is_admin(user):
+        raise HTTPException(404, "Not found")   # do not reveal that admin endpoints exist
+    return user
 
 
 
@@ -450,6 +468,11 @@ def friends_page():
     return FileResponse("static/friends.html")
 
 
+@app.get("/admin")
+def admin_page():
+    return FileResponse("static/admin.html")
+
+
 @app.get("/forgot")
 @app.get("/reset")
 @app.get("/verify")
@@ -520,6 +543,8 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
         limiter.hit(f"login-email:{email}")
         raise HTTPException(401, "Wrong email or password")
     limiter.reset(f"login-email:{email}")
+    if user.is_blocked:
+        raise HTTPException(403, "This account has been suspended. Please contact the site owner.")
     return {"token": make_token(user.id), "user": user_out(user)}
 
 
@@ -727,7 +752,7 @@ def leaderboard(
             func.count(Result.id).label("tests"),
         )
         .join(Result, Result.user_id == User.id)
-        .where(Result.mode == mode, Result.option == option)
+        .where(Result.mode == mode, Result.option == option, User.is_blocked.is_(False))
     )
     if period != "all":
         days = 7 if period == "week" else 30
@@ -1066,7 +1091,7 @@ async def ws_authenticate(ws: WebSocket):
         def load():
             with SessionLocal() as db:
                 u = db.get(User, int(data["sub"]))
-                return (u.id, u.name) if u else None
+                return (u.id, u.name) if u and not u.is_blocked else None
 
         found = await run_in_threadpool(load)
     except Exception:
@@ -1181,3 +1206,109 @@ def verify_email(data: TokenIn, request: Request, db: Session = Depends(get_db))
     user.email_verified = True
     db.commit()
     return {"verified": True}
+
+
+# ---------- Admin panel ----------
+def log_admin(admin: User, action: str, target: str) -> None:
+    print(f"ADMIN {admin.email} {action} {target}")   # visible in the server logs
+
+
+def target_user(db: Session, uid: int) -> User:
+    u = db.get(User, uid)
+    if not u:
+        raise HTTPException(404, "User not found")
+    if is_admin(u):
+        raise HTTPException(400, "Admins cannot be changed from the admin panel")
+    return u
+
+
+@app.get("/api/admin/stats")
+def admin_stats(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    now = now_utc()
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return {
+        "users": db.scalar(select(func.count(User.id))),
+        "verified": db.scalar(select(func.count(User.id)).where(User.email_verified.is_(True))),
+        "blocked": db.scalar(select(func.count(User.id)).where(User.is_blocked.is_(True))),
+        "new_7d": db.scalar(select(func.count(User.id)).where(User.created_at >= now - timedelta(days=7))),
+        "results": db.scalar(select(func.count(Result.id))),
+        "today": db.scalar(select(func.count(Result.id)).where(Result.created_at >= today)),
+    }
+
+
+@app.get("/api/admin/users")
+def admin_users(
+    q: str = "",
+    page: int = 1,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    per = 25
+    page = max(1, min(page, 10000))
+    q = q.strip()[:100]
+    counts = (
+        select(Result.user_id.label("uid"), func.count(Result.id).label("n"))
+        .group_by(Result.user_id)
+        .subquery()
+    )
+    conds = []
+    if q:
+        like = f"%{q.lower()}%"
+        conds.append(or_(func.lower(User.name).like(like), func.lower(User.email).like(like)))
+
+    total_q = select(func.count(User.id))
+    rows_q = select(User, func.coalesce(counts.c.n, 0)).outerjoin(counts, counts.c.uid == User.id)
+    for c in conds:
+        total_q = total_q.where(c)
+        rows_q = rows_q.where(c)
+    total = db.scalar(total_q)
+    rows = db.execute(rows_q.order_by(User.id.desc()).offset((page - 1) * per).limit(per)).all()
+    return {
+        "total": total, "page": page, "per": per,
+        "users": [
+            {"id": u.id, "name": u.name, "email": u.email, "verified": bool(u.email_verified),
+             "blocked": bool(u.is_blocked), "admin": is_admin(u), "tests": n,
+             "joined": u.created_at.isoformat() + "Z"}
+            for u, n in rows
+        ],
+    }
+
+
+@app.post("/api/admin/users/{uid}/block")
+def admin_block(uid: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    u = target_user(db, uid)
+    u.is_blocked = True
+    db.commit()
+    log_admin(admin, "blocked", u.email)
+    return {"blocked": True}
+
+
+@app.post("/api/admin/users/{uid}/unblock")
+def admin_unblock(uid: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    u = target_user(db, uid)
+    u.is_blocked = False
+    db.commit()
+    log_admin(admin, "unblocked", u.email)
+    return {"blocked": False}
+
+
+@app.delete("/api/admin/users/{uid}/results")
+def admin_reset_scores(uid: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    u = target_user(db, uid)
+    removed = db.execute(delete(Result).where(Result.user_id == u.id)).rowcount
+    db.commit()
+    log_admin(admin, f"removed {removed} scores of", u.email)
+    return {"removed": removed}
+
+
+@app.delete("/api/admin/users/{uid}")
+def admin_delete_user(uid: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    u = target_user(db, uid)
+    email = u.email
+    db.execute(delete(Result).where(Result.user_id == u.id))
+    db.execute(delete(Friendship).where(or_(Friendship.requester_id == u.id, Friendship.addressee_id == u.id)))
+    db.execute(delete(EmailToken).where(EmailToken.user_id == u.id))
+    db.delete(u)
+    db.commit()
+    log_admin(admin, "deleted account", email)
+    return {"deleted": True}
